@@ -232,3 +232,23 @@ details summary{cursor:pointer;color:var(--ol);font-weight:600;margin-bottom:10p
 @media print{.nao-imprime{display:none!important}.rel-cab{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid var(--ol);margin-bottom:12px;padding-bottom:6px}.rel-cab b{font-size:18px;color:var(--ol)}.rel-cab small{display:block;color:var(--soft)}.kpi{break-inside:avoid}}
 
 .pago-cel{white-space:nowrap}.pago-cel .btn{margin-left:6px}
+
+/* ESCALA – CALENDÁRIO */
+.seg-modo{display:inline-flex;border:1.5px solid var(--ol);border-radius:10px;overflow:hidden;margin-bottom:12px}
+.seg-modo button{border:none;background:#fff;color:var(--ol);padding:8px 16px;font-weight:600;cursor:pointer;font-size:14.5px}
+.seg-modo button.on{background:var(--ol);color:#fff}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:7px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px}
+.cw{background:#4f6a2b;color:#fff;text-align:center;font-weight:700;border-radius:7px;padding:6px 0;font-size:14px}.cw.fds{background:#8b5a2b}
+.cd{border:1px solid var(--line);border-radius:9px;padding:6px 7px;min-height:96px;display:flex;flex-direction:column;gap:3px;background:#fff}
+.cd.vaz{border:none;background:none}.cd.fds{background:#fbf8f1}.cd.fer{background:#fdeeea;border-color:#efc2b5}.cd.pf{background:#fff8e6}.cd.hoje{outline:2.5px solid var(--ol)}
+.dn{display:flex;justify-content:space-between;align-items:baseline;gap:4px;font-size:12px;color:var(--soft)}.dn b{font-size:15px;color:var(--ink)}.dn em{font-style:normal;color:#b3261e;font-size:10.5px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl{display:flex;gap:4px;align-items:center;font-size:12.5px;cursor:pointer;border-radius:5px;padding:1px 2px;line-height:1.25}.pl:hover{background:var(--ol2)}
+.pl.off{color:var(--soft)}.pl s{color:#9a5a3a}
+.ch{display:inline-block;font-style:normal;color:#fff;border-radius:5px;font-size:10px;padding:1px 5px;font-weight:700;white-space:nowrap}
+.sc{margin-top:3px}.gsep{border-top:1px solid var(--line);margin:3px 0}.gsep.forte{border-top:2px solid var(--line)}
+.aus{background:#fbf1ea;border-radius:6px;padding:0 2px;margin:1px 0}
+.bol{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:17px;border-radius:9px;color:#fff;font-size:9.5px;font-weight:700;padding:0 4px;margin-left:2px}
+.folga{font-size:11px;color:var(--soft);margin-top:auto}.lug{color:var(--soft);font-size:10.5px}
+.pl .mk-leg{margin-left:auto;width:7px;height:7px}
+@media(max-width:900px){.cal{grid-template-columns:repeat(7,minmax(110px,1fr));overflow-x:auto}}
+@media print{.seg-modo{display:none}.cal{gap:3px;padding:0;border:none}.cd{min-height:70px;padding:3px}.pl{font-size:9.5px}.cw{padding:2px 0}}
