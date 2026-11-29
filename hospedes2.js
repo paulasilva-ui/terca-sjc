@@ -101,28 +101,18 @@ function vFinanceiro(mesParam) {
   let L = noMes(ref).map(h => [h, situacao(h, ref)]).filter(([, s]) => s.st !== 'antes');
   const ordemSt = { atrasado: 0, parcial: 1, aberto: 2, pagoAtraso: 3, pago: 4, var: 5 };
   L.sort((a, b) => ordemSt[a[1].st] - ordemSt[b[1].st] || (a[1].venc || '').localeCompare(b[1].venc || ''));
-  const grupo13 = k => L.filter(([h]) => forma13(h.id, ref) === k && h.tipo === 'Permanente');
-  const Ld = grupo13('diluida'), Lz = grupo13('dezembro');
   const vis = L.filter(([h]) => (!fin13 || forma13(h.id, ref) === fin13) && (!finBusca || h.nome.toLowerCase().includes(finBusca.toLowerCase())));
   const prev = vis.reduce((s, [, x]) => s + (x.prev || 0), 0), pago = vis.reduce((s, [, x]) => s + x.pago, 0), atr = vis.filter(([, x]) => x.st === 'atrasado');
   const falta = Math.max(0, prev - vis.filter(([, x]) => x.prev != null).reduce((s, [, x]) => s + Math.min(x.pago, x.prev), 0));
   const soma = (G, k) => G.reduce((s, [, x]) => s + (x[k] || 0), 0);
-  const dez = ym.slice(5) === '12';
   tela(`<div class="cabeca"><div><h1>Mensalidades</h1><p>Mês de referência: <b>${fMes(ref)}</b></p></div>
-    <div class="acoes"><a class="btn" href="#/financeiro/${addMes(ref, -1).slice(0, 7)}">← ${MESES[+addMes(ref, -1).slice(5, 7) - 1]}</a><a class="btn" href="#/financeiro/${addMes(ref, 1).slice(0, 7)}">${MESES[+addMes(ref, 1).slice(5, 7) - 1]} →</a><button class="btn principal" id="f-novo">+ Registrar pagamento</button></div></div>
+    <div class="acoes"><a class="btn" href="#/financeiro/${addMes(ref, -1).slice(0, 7)}">← ${MESES[+addMes(ref, -1).slice(5, 7) - 1]}</a><a class="btn" href="#/financeiro/${addMes(ref, 1).slice(0, 7)}">${MESES[+addMes(ref, 1).slice(5, 7) - 1]} →</a></div></div>
   ${subnav('financeiro', ym)}
   <div class="grade g4" style="margin-bottom:14px">
     <div class="kpi"><b>${fMoeda(prev)}</b><span>previsto · parcelas ${fMoeda(soma(vis, 'parc'))} · 13ª ${fMoeda(soma(vis, 'd13'))}</span></div>
     <div class="kpi"><b style="color:var(--ok)">${fMoeda(pago)}</b><span>recebido</span></div>
     <div class="kpi"><b style="color:var(--av)">${fMoeda(falta)}</b><span>falta receber</span></div>
     <div class="kpi ${atr.length ? 'alerta' : ''}"><b>${atr.length}</b><span>em atraso · ${fMoeda(atr.reduce((s, [, x]) => s + x.falta, 0))}</span></div></div>
-  <div class="grade g2" style="margin-bottom:14px">
-    <div class="cartao g13 ${fin13 === 'diluida' ? 'sel' : ''}" data-g13="diluida"><h3>13ª diluída · 12 parcelas <small>(${Ld.length})</small></h3>
-      <p class="dica" style="margin-top:-6px">A 13ª já vem dentro de cada mensalidade (1/13 do valor).${dez ? '' : ''}</p>
-      <p style="margin:4px 0 0">Neste mês: parcelas ${fMoeda(soma(Ld, 'parc'))} + 13ª ${fMoeda(soma(Ld, 'd13'))} = <b>${fMoeda(soma(Ld, 'prev'))}</b></p></div>
-    <div class="cartao g13 ${fin13 === 'dezembro' ? 'sel' : ''}" data-g13="dezembro"><h3>13ª em dezembro · de uma vez <small>(${Lz.length})</small></h3>
-      <p class="dica" style="margin-top:-6px">Mensalidade normal; a 13ª é cobrada inteira em dezembro (proporcional para quem entrou no ano).</p>
-      <p style="margin:4px 0 0">${dez ? `Dezembro: mensalidades ${fMoeda(soma(Lz, 'parc'))} + 13ª <b>${fMoeda(soma(Lz, 'd13'))}</b> = <b>${fMoeda(soma(Lz, 'prev'))}</b>` : `13ª prevista em dezembro: <b>${fMoeda(Lz.reduce((s, [h]) => s + (compoe(h, ref.slice(0, 4) + '-12-01').d13 || 0), 0))}</b>`}</p></div></div>
   <div class="filtros"><input type="search" id="f-busca" placeholder="Procurar hóspede" value="${esc(finBusca)}" aria-label="Procurar">
     <div class="chips">${[['', 'Todos'], ['diluida', '13ª diluída'], ['dezembro', '13ª em dezembro']].map(([v, t]) => `<button class="chip ${fin13 === v ? 'on' : ''}" data-f13="${v}">${t}</button>`).join('')}</div></div>
   <div class="cartao"><div class="rolagem"><table class="tab"><thead><tr><th>Situação</th><th>Hóspede</th><th>Venc.</th><th class="num">Parcela</th><th class="num">13ª</th><th class="num">Total do mês</th><th class="num">Pago</th><th>Data</th><th>Forma</th><th class="num">Encargos</th></tr></thead><tbody>
@@ -133,10 +123,8 @@ function vFinanceiro(mesParam) {
       <td class="num">${s.juros ? '+ ' + fMoeda(s.juros) : e ? `<span style="color:var(--atr)" title="Multa 2% + juros 1% ao mês até hoje">${fMoeda(e.total)} a cobrar</span>` : '—'}</td></tr>`; }).join('') || '<tr><td colspan="10" class="vazio">Ninguém.</td></tr>'}
   </tbody></table></div>
   <p class="dica">Vencimento em fim de semana passa para a segunda-feira (cláusula 7.II). Encargos por atraso: multa de 2% + juros de 1% ao mês, proporcional aos dias (cláusula 7.III). Feriados não são considerados automaticamente. Clique na linha para registrar ou corrigir o pagamento.</p></div>`);
-  $('#f-novo').onclick = () => editaLanc(null, null);
   $('#f-busca').oninput = e => { finBusca = e.target.value; const p = e.target.selectionStart; rota(); const i = $('#f-busca'); i.focus(); i.setSelectionRange(p, p); };
   $$('[data-f13]').forEach(b => b.onclick = () => { fin13 = b.dataset.f13; rota(); });
-  $$('[data-g13]').forEach(b => b.onclick = () => { fin13 = fin13 === b.dataset.g13 ? '' : b.dataset.g13; rota(); });
   $$('tr[data-h]').forEach(tr => tr.onclick = () => {
     const h = H(tr.dataset.h), l = tr.dataset.l ? S.lanc.find(x => x.id === tr.dataset.l) : null, s = situacao(h, ref);
     if (l && s.falta < 1) editaLanc(h, l); else { editaLanc(h, null); const r = $('#f_ref'); if (r) r.value = ym; const v = $('#f_valor'); if (v && s.falta) v.value = r2h(s.falta); }
