@@ -70,7 +70,7 @@ async function fazTroca(sai, entra, data) {
 }
 
 // ---------- ESCALA: tela ----------
-let escSetor = null, escAp = false;
+let escSetor = null, escAp = false, escModo = (() => { try { return localStorage.getItem('esc_modo') || 'cal'; } catch (_) { return 'cal'; } })();
 function setoresLista() { return S.setores.slice().sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0)).map(s => s.id).filter(id => id !== 'Gestão'); }
 function pessoasDoSetor(setor, ym) {
   const E = EQ();
@@ -79,7 +79,9 @@ function pessoasDoSetor(setor, ym) {
 }
 function vEscala(ymP, setorP) {
   const ym = ymOk(ymP), E = EQ(), n = Regras.diasMes(ym), hj = hojeISO();
-  const setores = setoresLista(); escSetor = setorP ? decodeURIComponent(setorP) : (escSetor && setores.includes(escSetor) ? escSetor : setores[0]);
+  const setores = [...setoresLista(), 'Todos']; escSetor = setorP ? decodeURIComponent(setorP) : (escSetor && setores.includes(escSetor) ? escSetor : setores[0]);
+  if (escModo === 'cal') return vEscalaCal(ym, setores);
+  if (escSetor === 'Todos') escSetor = setores[0];
   const P = pessoasDoSetor(escSetor, ym);
   const regra = S.setores.find(s => s.id === escSetor)?.regra;
   const dias = Array.from({ length: n }, (_, i) => i + 1);
@@ -97,7 +99,8 @@ function vEscala(ymP, setorP) {
   tela(`<div class="cabeca"><div><h1>Escala do mês</h1><p><b>${ymNomeE(ym)}</b> · o planejado. Faltas e atrasos ficam em <a href="#/apontamentos/${ym}">Apontamentos</a>.</p></div>
     <div class="acoes"><a class="btn" href="#/escala/${Regras.addM(ym, -1)}">← ${MESES[+Regras.addM(ym, -1).slice(5) - 1]}</a><a class="btn" href="#/escala/${Regras.addM(ym, 1)}">${MESES[+Regras.addM(ym, 1).slice(5) - 1]} →</a>
     <button class="btn" id="e-fer">Feriados</button><button class="btn" onclick="print()">Imprimir</button></div></div>
-  <div class="filtros"><div class="chips">${setores.map(s => `<a class="chip ${s === escSetor ? 'on' : ''}" href="#/escala/${ym}/${encodeURIComponent(s)}">${esc(s)}</a>`).join('')}</div>
+  ${modoEscHTML()}
+  <div class="filtros"><div class="chips">${setores.filter(x => x !== 'Todos').map(s => `<a class="chip ${s === escSetor ? 'on' : ''}" href="#/escala/${ym}/${encodeURIComponent(s)}">${esc(s)}</a>`).join('')}</div>
     <label style="display:flex;gap:6px;align-items:center;margin:0;color:var(--ink)"><input type="checkbox" id="e-ap" ${escAp ? 'checked' : ''} style="width:auto"> Mostrar apontamentos na grade</label></div>
   ${regra ? `<p class="dica" style="margin:-4px 0 12px">📋 ${esc(regra)}</p>` : ''}
   <div class="cartao escala-box"><div class="escala-rola"><table class="escala"><thead><tr><th class="pessoa">Colaborador</th>${cab}</tr></thead><tbody>${linhas || `<tr><td colspan="${n + 1}" class="vazio">Ninguém neste setor.</td></tr>`}</tbody>
@@ -106,8 +109,87 @@ function vEscala(ymP, setorP) {
     <p class="dica">Clique num dia para marcar plantão, extra, folga, férias, troca ou turno diferente.</p></div>
   ${pend.length ? `<div class="cartao" style="margin-top:14px"><h3>Trocas esperando compensação</h3><ul class="lista">${pend.map(t => `<li>⇄ <span><b>${fData(t.data)}</b>: ${esc(nome1(C(t.entra_id)))} trabalhou no lugar de ${esc(nome1(C(t.sai_id)))} — falta ${esc(nome1(C(t.sai_id)))} devolver um plantão.</span><button class="btn peq dir" data-comp="${t.id}">Compensar</button></li>`).join('')}</ul></div>` : ''}`);
   $('#e-ap').onchange = e => { escAp = e.target.checked; rota(); };
-  $('#e-fer').onclick = () => dlgFeriados(ym);
+  $('#e-fer').onclick = () => dlgFeriados(ym); ligaModoEsc();
   $$('td.cel').forEach(td => td.onclick = () => dlgDia(C(td.dataset.c), ym, +td.dataset.d));
+  $$('[data-comp]').forEach(b => b.onclick = () => dlgCompensa(S.trocas.find(t => t.id === b.dataset.comp)));
+}
+
+const modoEscHTML = () => `<div class="seg-modo" role="tablist" aria-label="Modo de ver a escala"><button class="${escModo === 'cal' ? 'on' : ''}" data-modo="cal">📅 Calendário</button><button class="${escModo === 'grade' ? 'on' : ''}" data-modo="grade">✏️ Editar dia a dia</button></div>`;
+function ligaModoEsc() { $$('[data-modo]').forEach(b => b.onclick = () => { escModo = b.dataset.modo; try { localStorage.setItem('esc_modo', escModo); } catch (_) {} rota(); }); }
+
+// ---------- ESCALA: modo CALENDÁRIO (igual ao painel antigo) ----------
+const TCOR = { '7h–19h': '#c7861b', '19h–7h': '#33508f', '8h–17h': '#2f7d6b', '8h–18h': '#2f7d6b' };
+const TPAL = ['#6b7f2c', '#7a4e9c', '#2f6f5e', '#a65d2f', '#3d6f99', '#8a5a7a'];
+function corTurno(t) { if (!t) return '#5f6f34'; if (TCOR[t]) return TCOR[t]; if (/^(19|18|20)/.test(t)) return '#33508f'; const ts = [...new Set(S.colab.map(c => c.turno).filter(x => x && !TCOR[x]))].sort(); return TPAL[Math.max(0, ts.indexOf(t)) % TPAL.length]; }
+const DLAB = { E: 'Extra', FJ: 'Atestado', FI: 'Falta', AB: 'Abandono', AT: 'Atraso', FE: 'Férias', AF: 'Afastado', X: 'Folga' };
+const DCOR = { E: '#2e7d32', FJ: '#d9a02b', FI: '#b3261e', AB: '#e57368', AT: '#e88d84', FE: '#33608f', AF: '#6a4c93' };
+const curtoNm = n => { const p = nomeBonito(n).split(' ').filter(x => !['de', 'da', 'do', 'dos', 'das'].includes(x.toLowerCase())); return p.length > 1 ? p[0] + ' ' + p[p.length - 1] : nomeBonito(n); };
+function vEscalaCal(ym, setores) {
+  const E = EQ(), n = Regras.diasMes(ym), hj = hojeISO();
+  const L = escSetor === 'Todos' ? S.colab.filter(c => (c.setor_id || c.cobre_setor) && c.setor_id !== 'Gestão' && !E.saiu(c, ym) && (c.tipo === 'CLT' || c.cobre_setor || c.padrao)).sort(E.ordem) : pessoasDoSetor(escSetor, ym);
+  const regra = S.setores.find(s => s.id === escSetor)?.regra;
+  const K = (c, d) => { const r = E.codigo(c, ym, d); if (escAp) return r; return ['FJ', 'FI', 'AB'].includes(r) || r === 'AT' ? (E.plano(c, ym, d) || 'P') : E.plano(c, ym, d); };
+  const noite = (c, d) => /^(19|18|20)/.test(E.turnoDia(c, ym, d) || '');
+  const pl = (c, d, inner, cls = '') => `<div class="pl ${cls}" data-c="${c.id}" data-d="${d}">${inner}</div>`;
+  const chipT = (c, d) => { const t = E.turnoDia(c, ym, d); return `<i class="ch" style="background:${corTurno(t)}">${esc(t || 'Trabalha')}</i>`; };
+  const bol = (c, d, k) => { const a = E.aps(c, ym, d).find(x => x.tipo === k); const t = (SIG[k]?.[0] || k) + (a?.horas != null ? ' · ' + fH(a.horas) + 'h' : '') + (a?.motivo ? ' · ' + a.motivo : ''); return ` <span class="bol" style="background:${DCOR[k] || '#888'}" title="${esc(t)}">${k}</span>`; };
+  function dia(d) {
+    let h = '', pes = 0;
+    const trab = L.filter(c => Regras.trabalha(K(c, d))), aus = L.filter(c => { const k = K(c, d); return ['FJ', 'FI', 'AB', 'AF', 'FE'].includes(k) || (k === 'X' && E.previsto(c, ym, d)); });
+    const folga = L.filter(c => { const k = K(c, d); return (k === '' || k === 'X') && !aus.includes(c) && (c.padrao || E.row(c, ym, d)); });
+    pes = trab.length;
+    const linhaTrab = c => { const k = K(c, d), r = E.row(c, ym, d), lug = r?.no_lugar_de && C(r.no_lugar_de);
+      const tag = k === 'E' ? `<i class="ch" style="background:${DCOR.E}" title="${esc(r?.motivo || '')}">Extra</i>` : r?.troca_id && lug ? `<i class="ch" style="background:#8a7a52">Troca</i>` : (c.cobre_setor && escSetor !== 'Todos' ? `<i class="ch" style="background:#8a7a52">Folguista</i>` : chipT(c, d));
+      return pl(c, d, `${tag}<span>${esc(escSetor === 'Todos' || L.length > 7 ? curtoNm(c.nome) : nome1(c))}${lug ? `<small class="lug"> no lugar de ${esc(nome1(lug))}</small>` : ''}</span>${escAp && k === 'AT' ? bol(c, d, 'AT') : ''}${!escAp && E.aps(c, ym, d).length ? '<i class="mk-leg" title="tem apontamento"></i>' : ''}`); };
+    const linhaAus = c => { const k = K(c, d), r = E.row(c, ym, d), lab = k === 'X' ? (r?.troca_id ? 'Troca' : 'Folga') : DLAB[k], cor = k === 'X' ? (r?.troca_id ? '#8a7a52' : '#f6d24a') : DCOR[k], tc = k === 'X' && !r?.troca_id ? '#5a4300' : '#fff';
+      return `<div class="aus">${pl(c, d, `<s>${esc(nome1(c))}</s> <i class="ch" style="background:${cor};color:${tc}" title="${esc(r?.motivo || '')}">${lab}</i>`, 'off')}</div>`; };
+    if (escSetor === 'Cuidadores') {
+      for (const [nt, tit, cor] of [[false, '☀ Diurno', corTurno('7h–19h')], [true, '☾ Noturno', corTurno('19h–7h')]]) {
+        const T = trab.filter(c => noite(c, d) === nt).sort((a, b) => a.nome.localeCompare(b.nome)), A = aus.filter(c => noite(c, d) === nt);
+        if (!T.length && !A.length) continue;
+        h += `<div class="sc"><i class="ch" style="background:${cor}">${tit}</i></div>` + T.map(c => { const k = K(c, d), r = E.row(c, ym, d), lug = r?.no_lugar_de && C(r.no_lugar_de);
+          return pl(c, d, `<span>${esc(nome1(c))}${lug ? `<small class="lug"> ↳ ${esc(nome1(lug))}</small>` : ''}</span>${k === 'E' ? `<span class="bol" style="background:${DCOR.E};border-radius:5px;padding:0 5px">Extra</span>` : r?.troca_id ? `<span class="bol" style="background:#8a7a52;border-radius:5px;padding:0 5px">Troca</span>` : c.cobre_setor ? `<span class="bol" style="background:#8a7a52;border-radius:5px;padding:0 5px">Folguista</span>` : ''}${escAp && k === 'AT' ? bol(c, d, 'AT') : ''}${!escAp && E.aps(c, ym, d).length ? '<i class="mk-leg" title="tem apontamento"></i>' : ''}`); }).join('') + A.map(linhaAus).join('');
+      }
+    } else if (escSetor === 'Cozinha') {
+      const eq = c => E.tm.get(ym + '|' + c.id)?.equipe || c.equipe || '';
+      const grupos = [...new Set(L.map(eq))].sort();
+      for (const g of grupos) { const T = trab.filter(c => eq(c) === g), A = aus.filter(c => eq(c) === g); if (!T.length && !A.length) continue;
+        h += `<div class="sc"><i class="ch" style="background:${g === 'A' ? '#2f6f5e' : g === 'B' ? '#7a4e9c' : '#5f6f34'}">${g ? 'Equipe ' + g : 'Cozinha'}</i></div>` + T.map(linhaTrab).join('') + A.map(linhaAus).join(''); }
+    } else {
+      const hIni = t => { const m = /^(\d{1,2})h(\d{0,2})/.exec(t || ''); return m ? (+m[1]) * 60 + (+m[2] || 0) : 9999; };
+      const ORDS = ['Gestão', 'Enfermagem', 'Cuidadores', 'Cozinha', 'Limpeza e Lavanderia'], so = c => { const i = ORDS.indexOf(c.cobre_setor || c.setor_id); return i < 0 ? 9 : i; };
+      const ordT = trab.slice().sort((a, b) => (escSetor === 'Todos' ? so(a) - so(b) || (noite(a, d) - noite(b, d)) : 0) || hIni(E.turnoDia(a, ym, d)) - hIni(E.turnoDia(b, ym, d)) || a.nome.localeCompare(b.nome));
+      let ult = null; for (const c of ordT) { const g = escSetor === 'Todos' ? (c.cobre_setor || c.setor_id) : null; if (g && ult !== null && g !== ult) h += '<div class="gsep"></div>'; ult = g; h += linhaTrab(c); }
+      if (aus.length) h += (escSetor === 'Todos' ? '<div class="gsep forte"></div>' : '') + aus.map(linhaAus).join('');
+    }
+    if (folga.length && escSetor !== 'Todos') h += `<div class="folga">Folga: ${esc(folga.map(c => nome1(c)).join(', '))}</div>`;
+    return { h, pes };
+  }
+  const off = (Regras.diaSemana(ym, 1) + 6) % 7;
+  let cal = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'].map((x, i) => `<div class="cw ${i > 4 ? 'fds' : ''}">${x}</div>`).join('') + '<div class="cd vaz"></div>'.repeat(off);
+  for (let d = 1; d <= n; d++) { const w = Regras.diaSemana(ym, d), f = E.feriado(ym, d), r = dia(d), dt = Regras.dataDe(ym, d);
+    cal += `<div class="cd ${w === 0 || w === 6 ? 'fds' : ''} ${f ? (f.tipo === 'PF' ? 'pf' : 'fer') : ''} ${dt === hj ? 'hoje' : ''}"><div class="dn"><b>${d}</b>${f ? `<em title="${esc(f.nome)}">${esc(f.nome)}</em>` : ''}<span>${r.pes} ${r.pes === 1 ? 'pessoa' : 'pessoas'}</span></div>${r.h || '<div class="folga">—</div>'}</div>`; }
+  // resumo do mês
+  const res = L.map(c => { let tr = 0, fo = 0, dom = 0, ft = 0; for (let d = 1; d <= n; d++) { const k = E.codigo(c, ym, d), w = Regras.diaSemana(ym, d), f = E.feriado(ym, d);
+    if (Regras.trabalha(k)) { tr++; if (f && f.tipo !== 'PF') ft++; } else if ((k === '' && c.padrao) || k === 'X') { fo++; if (w === 0) dom++; } } const s = E.stats(c, ym);
+    return `<tr><td><a href="#/colaborador/${c.id}">${esc(curtoNm(c.nome))}</a><small class="d">${esc(padraoTxt(c.padrao))}</small></td><td>${E.turnoMes(c, ym) ? `<i class="ch" style="background:${corTurno(E.turnoMes(c, ym))}">${esc(E.turnoMes(c, ym))}</i>` : '—'}</td><td class="num">${tr || '—'}</td><td class="num">${c.padrao ? fo : '—'}</td><td class="num">${c.padrao ? dom : '—'}</td><td class="num">${ft || '—'}</td><td class="num">${s.E || '—'}</td><td class="num">${s.dF.length || '—'}</td></tr>`; }).join('');
+  const fer = S.feriados.filter(f => f.data.startsWith(ym)).sort((a, b) => a.data.localeCompare(b.data));
+  const pend = S.trocas.filter(t => !t.compensada_por && !ehCompensacao(t) && (escSetor === 'Todos' || t.setor === escSetor || [C(t.sai_id)?.setor_id, C(t.entra_id)?.setor_id].includes(escSetor)));
+  tela(`<div class="cabeca"><div><h1>Escala do mês</h1><p><b>${ymNomeE(ym)}</b> · o planejado. Faltas e atrasos ficam em <a href="#/apontamentos/${ym}">Apontamentos</a>.</p></div>
+    <div class="acoes"><a class="btn" href="#/escala/${Regras.addM(ym, -1)}">← ${MESES[+Regras.addM(ym, -1).slice(5) - 1]}</a><a class="btn" href="#/escala/${Regras.addM(ym, 1)}">${MESES[+Regras.addM(ym, 1).slice(5) - 1]} →</a>
+    <button class="btn" id="e-fer">Feriados</button><button class="btn" onclick="print()">Imprimir</button></div></div>
+  ${modoEscHTML()}
+  <div class="filtros"><div class="chips">${setores.map(x => `<a class="chip ${x === escSetor ? 'on' : ''}" href="#/escala/${ym}/${encodeURIComponent(x)}">${esc(x)}</a>`).join('')}</div>
+    <label style="display:flex;gap:6px;align-items:center;margin:0;color:var(--ink)"><input type="checkbox" id="e-ap" ${escAp ? 'checked' : ''} style="width:auto"> Mostrar faltas e atrasos</label></div>
+  ${regra && escSetor !== 'Todos' ? `<p class="dica" style="margin:-4px 0 12px">📋 ${esc(regra)}</p>` : ''}
+  <div class="cal">${cal}</div>
+  <p class="dica">Clique no nome de alguém num dia para mudar a escala daquele dia (plantão, extra, folga, férias, troca…).</p>
+  ${pend.length ? `<div class="cartao" style="margin-top:14px"><h3>Trocas esperando compensação</h3><ul class="lista">${pend.map(t => `<li>⇄ <span><b>${fData(t.data)}</b>: ${esc(nome1(C(t.entra_id)))} trabalhou no lugar de ${esc(nome1(C(t.sai_id)))} — falta ${esc(nome1(C(t.sai_id)))} devolver um plantão.</span><button class="btn peq dir" data-comp="${t.id}">Compensar</button></li>`).join('')}</ul></div>` : ''}
+  <div class="cartao" style="margin-top:14px"><h3>Resumo do mês</h3><div class="rolagem"><table class="tab"><thead><tr><th>Colaborador</th><th>Turno</th><th class="num">Dias de trabalho</th><th class="num">Folgas</th><th class="num">Domingos de folga</th><th class="num">Feriados trab.</th><th class="num">Extras</th><th class="num">Faltas</th></tr></thead><tbody>${res}</tbody></table></div>
+    ${fer.length ? `<p class="dica"><b>Feriados no mês:</b> ${fer.map(f => fData(f.data).slice(0, 5) + ' – ' + esc(f.nome) + (f.tipo === 'PF' ? ' (ponto facultativo: dia normal de trabalho)' : '')).join(' · ')}</p>` : ''}</div>`);
+  $('#e-ap').onchange = e => { escAp = e.target.checked; rota(); };
+  $('#e-fer').onclick = () => dlgFeriados(ym); ligaModoEsc();
+  $$('.cal .pl[data-c]').forEach(el => el.onclick = () => dlgDia(C(el.dataset.c), ym, +el.dataset.d));
   $$('[data-comp]').forEach(b => b.onclick = () => dlgCompensa(S.trocas.find(t => t.id === b.dataset.comp)));
 }
 
