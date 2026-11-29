@@ -103,7 +103,8 @@ async function grava(chave, op, dados, filtro) {
 }
 const pkDe = c => ({ hr: ['hospede_id', 'responsavel_id'], esp: ['hospede_id', 'mes'], escMes: ['mes', 'colaborador_id'], fech: ['mes', 'colaborador_id'], multi: ['mes', 'colaborador_id'],
   fechMeses: ['mes'], feriados: ['data'], param: ['chave'] }[c] || ['id']);
-function atualizaContador() { const n = S.pedidos.filter(p => !p.feito).length; const b = $('#n-pedidos'); b.textContent = n; b.classList.toggle('hide', !n); }
+const ehGestao = () => S.perfil?.papel === 'gestao';
+function atualizaContador() { if (!ehGestao()) return; const n = S.pedidos.filter(p => !p.feito).length; const b = $('#n-pedidos'); b.textContent = n; b.classList.toggle('hide', !n); }
 
 // ---------- login ----------
 async function iniciar() {
@@ -126,6 +127,7 @@ async function entrou(user) {
   const { data: p } = await sb.from('perfis').select('*').eq('id', user.id).maybeSingle();
   if (!p) { await sb.auth.signOut(); mostraLogin(); $('#l-erro').textContent = 'Este usuário não tem acesso ao sistema.'; return; }
   S.perfil = p; $('#u-nome').textContent = p.nome;
+  $('.pedidos-topo').classList.toggle('hide', p.papel !== 'gestao');
   try { await carregaTudo(); } catch (e) { $('#conteudo').innerHTML = `<div class="cartao">Erro ao carregar os dados: ${esc(e.message)}</div>`; return; }
   rota();
 }
@@ -135,7 +137,8 @@ $('#btn-sair').onclick = async () => { await sb.auth.signOut(); location.hash = 
 window.addEventListener('hashchange', () => S.perfil && rota());
 let areaAtual = 'hosp';
 function rota() {
-  const [r = 'inicio', a, b] = location.hash.replace(/^#\/?/, '').split('/');
+  let [r = 'inicio', a, b] = location.hash.replace(/^#\/?/, '').split('/');
+  if (r === 'pedidos' && !ehGestao()) r = 'inicio';
   const COLAB = ['colaboradores', 'equipe', 'colaborador', 'escala', 'apontamentos', 'fechamento', 'relatorios'];
   if (r !== 'pedidos') areaAtual = COLAB.includes(r) ? 'colab' : 'hosp';
   const sub = { hospede: 'hospedes', colaborador: 'equipe', relatorio: 'financeiro', contratos: 'financeiro', contrato: 'financeiro' }[r] || r;
@@ -161,7 +164,7 @@ function vInicio() {
   const aniv = at.filter(h => h.nascimento && +h.nascimento.slice(5, 7) === mm).sort((a, b) => a.nascimento.slice(8).localeCompare(b.nascimento.slice(8)));
   const reaj = at.filter(h => contratoDe(h.id)?.mes_reajuste === mm);
   const semLeito = at.filter(h => !leitoDe(h.id));
-  const ped = S.pedidos.filter(p => !p.feito);
+  const ped = ehGestao() ? S.pedidos.filter(p => !p.feito) : [];
   const ola = new Date().getHours() < 12 ? 'Bom dia' : new Date().getHours() < 18 ? 'Boa tarde' : 'Boa noite';
   tela(`
   <div class="cabeca"><div><h1>${ola}, ${esc(S.perfil.nome)}</h1><p>${new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p></div></div>
@@ -562,7 +565,7 @@ function vPedidos() {
   const ab = S.pedidos.filter(p => !p.feito).sort((a, b) => (b.criado_em || '').localeCompare(a.criado_em || ''));
   const ok = S.pedidos.filter(p => p.feito).sort((a, b) => (b.feito_em || '').localeCompare(a.feito_em || ''));
   const linha = p => `<li><div style="flex:1"><div style="${p.feito ? 'text-decoration:line-through;color:var(--soft)' : ''}">${esc(p.texto)}</div>
-    <small style="color:var(--soft)">${p.criado_em ? new Date(p.criado_em).toLocaleString('pt-BR') : ''} · ${esc(p.painel)}${p.aba ? ' › ' + esc(p.aba) : ''}${p.detalhe ? ' · ' + esc(p.detalhe) : ''}${p.nota ? ' · ' + esc(p.nota) : ''}</small></div>
+    <small style="color:var(--soft)">${p.autor ? '<b>' + esc(p.autor) + '</b> · ' : ''}${p.criado_em ? new Date(p.criado_em).toLocaleString('pt-BR') : ''} · ${esc(p.painel)}${p.aba ? ' › ' + esc(p.aba) : ''}${p.detalhe ? ' · ' + esc(p.detalhe) : ''}${p.nota ? ' · ' + esc(p.nota) : ''}</small></div>
     <button class="btn peq" data-p="${p.id}">${p.feito ? 'Reabrir' : 'Marcar resolvido'}</button></li>`;
   tela(`<div class="cabeca"><div><h1>Pedidos de alteração</h1><p>O que você quer que mude no sistema. O Claude confere esta lista sempre que for mexer.</p></div>
     <div class="acoes"><button class="btn principal" id="p-novo">+ Novo pedido</button></div></div>
@@ -576,12 +579,14 @@ function pedeAlteracao() {
   const r = location.hash.replace(/^#\/?/, '') || 'inicio';
   const telaAtual = $('#conteudo h1')?.textContent || r;
   const abaAtual = $('.abas a.on')?.textContent || '';
+  const meus = S.pedidos.filter(p => !p.feito && p.autor === S.perfil.nome).sort((a, b) => (b.criado_em || '').localeCompare(a.criado_em || ''));
   abreDialogo(`<h2>Pedir alteração</h2><p class="dica" style="margin-bottom:10px">Descreva o que você quer mudar, do seu jeito. A tela em que você está vai junto automaticamente.</p>
     <div class="form">${campo('O que você quer?', 'texto', '', { tipo: 'area', cls: 'c6', extra: 'required rows="5"' })}</div>
     <p class="dica">Tela: <b>${esc(telaAtual)}</b>${abaAtual ? ' › ' + esc(abaAtual) : ''}</p>
+    ${!ehGestao() && meus.length ? `<div class="alerta-box" style="background:var(--ol3);border-color:var(--line);margin-top:12px"><b>Seus pedidos em aberto (${meus.length})</b><ul style="margin:6px 0 0;padding-left:18px">${meus.map(p => `<li>${esc(p.texto)} <small style="color:var(--soft)">· ${p.criado_em ? new Date(p.criado_em).toLocaleDateString('pt-BR') : ''}</small></li>`).join('')}</ul></div>` : ''}
     <div class="rodape-form"><button class="btn" data-fechar>Cancelar</button><button class="btn principal" type="submit">Enviar pedido</button></div>`, async f => {
     if (!f.texto) return false;
-    await grava('pedidos', 'insert', { painel: 'sistema', tipo: 'Alteração', texto: f.texto, aba: abaAtual || telaAtual, detalhe: `${telaAtual} (#/${r})`, nota: 'Pedido por ' + S.perfil.nome, feito: false });
+    await grava('pedidos', 'insert', { painel: 'sistema', tipo: 'Alteração', texto: f.texto, aba: abaAtual || telaAtual, detalhe: `${telaAtual} (#/${r})`, autor: S.perfil.nome, feito: false });
     atualizaContador(); aviso('Pedido anotado. Obrigado!');
   });
 }
