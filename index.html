@@ -26,19 +26,29 @@
 <div id="tela-app" class="hide">
   <header class="topo">
     <a href="#/inicio" class="marca"><img src="logo.png" alt=""><span>Terça da Serra <small>SJC</small></span></a>
-    <nav class="menu" id="menu">
-      <a href="#/inicio" data-r="inicio">Início</a>
+    <nav class="areas" aria-label="Áreas do sistema">
+      <a href="#/inicio" data-area="hosp">🏡 Hóspedes</a>
+      <a href="#/colaboradores" data-area="colab">👥 Colaboradores</a>
+    </nav>
+    <a href="#/pedidos" class="pedidos-topo" data-r="pedidos">✎ Pedidos <b id="n-pedidos" class="contador hide"></b></a>
+    <div class="usuario"><span id="u-nome"></span><button class="btn leve" id="btn-sair">Sair</button></div>
+  </header>
+  <nav class="submenu" id="menu" aria-label="Menu da área">
+    <span class="grupo" data-area="hosp">
+      <a href="#/inicio" data-r="inicio">Visão geral</a>
       <a href="#/hospedes" data-r="hospedes">Hóspedes</a>
-      <a href="#/mapa" data-r="mapa">Mapa</a>
+      <a href="#/mapa" data-r="mapa">Mapa dos quartos</a>
       <a href="#/financeiro" data-r="financeiro">Mensalidades</a>
+    </span>
+    <span class="grupo" data-area="colab">
+      <a href="#/colaboradores" data-r="colaboradores">Visão geral</a>
       <a href="#/equipe" data-r="equipe">Equipe</a>
       <a href="#/escala" data-r="escala">Escala</a>
       <a href="#/apontamentos" data-r="apontamentos">Apontamentos</a>
       <a href="#/fechamento" data-r="fechamento">Fechamento</a>
-      <a href="#/pedidos" data-r="pedidos">Pedidos <b id="n-pedidos" class="contador hide"></b></a>
-    </nav>
-    <div class="usuario"><span id="u-nome"></span><button class="btn leve" id="btn-sair">Sair</button></div>
-  </header>
+      <a href="#/relatorios" data-r="relatorios">Relatórios e recibos</a>
+    </span>
+  </nav>
   <main id="conteudo" class="conteudo" tabindex="-1"></main>
   <button class="btn-pedido" id="btn-pedido" title="Pedir alteração no sistema">✎ Pedir alteração</button>
 </div>

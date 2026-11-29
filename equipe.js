@@ -263,23 +263,26 @@ function vFechamento(ymP) {
   const cel = (c, l, k) => `<td class="num v ${l[k + 'M'] ? 'man' : ''}" data-c="${c.id}" data-k="${k}" title="${l[k + 'M'] ? 'Valor digitado (clique para mudar ou voltar ao automático)' : 'Automático (clique para mudar)'}">${l[k] ? fMoeda(l[k]) : '—'}</td>`;
   tela(`<div class="cabeca"><div><h1>Fechamento</h1><p>Mês trabalhado: <b>${ymNomeE(ymT)}</b> · pagamento em <b>${ymNomeE(ymPg)}</b>${fech ? ' · <span class="selo s-ok">mês fechado</span>' : ''}</p></div>
     <div class="acoes"><a class="btn" href="#/fechamento/${Regras.addM(ymT, -1)}">← ${MESES[+Regras.addM(ymT, -1).slice(5) - 1]}</a><a class="btn" href="#/fechamento/${Regras.addM(ymT, 1)}">${MESES[+Regras.addM(ymT, 1).slice(5) - 1]} →</a>
-    <a class="btn" href="#/relatorios/${ymT}">📄 Relatórios e recibos</a><button class="btn" id="f-regras">Regras</button><button class="btn ${fech ? '' : 'principal'}" id="f-fecha">${fech ? 'Reabrir mês' : 'Fechar mês'}</button><button class="btn" onclick="print()">Imprimir</button></div></div>
+    <a class="btn" href="#/relatorios/${ymT}">📄 Relatórios e recibos</a><button class="btn" id="f-recs">🧾 Recibos dos pagos</button><button class="btn" id="f-regras">Regras</button><button class="btn ${fech ? '' : 'principal'}" id="f-fecha">${fech ? 'Reabrir mês' : 'Fechar mês'}</button><button class="btn" onclick="print()">Imprimir</button></div></div>
   <div class="grade g4" style="margin-bottom:14px"><div class="kpi"><b>${fMoeda(T.clt)}</b><span>CLT (${L.length} pessoas)</span></div><div class="kpi"><b>${fMoeda(T.mu)}</b><span>avulsos, PJ e multi (${A.length})</span></div>
     <div class="kpi"><b>${fMoeda(T.tot)}</b><span>total a pagar em ${MESES[+ymPg.slice(5) - 1]}</span></div><div class="kpi"><b>${L.filter(c => E.linha(c, ymT).pago).length}/${L.length}</b><span>CLT marcados como pagos</span></div></div>
   <div class="cartao"><h3>Colaboradores CLT</h3><div class="rolagem"><table class="tab fech"><thead><tr><th>Colaborador</th>${E.KS.map(k => `<th class="num">${KN[k]}</th>`).join('')}<th class="num">Total</th><th>Observações</th><th>Pago</th></tr></thead><tbody>
   ${L.map(c => { const l = E.linha(c, ymT); return `<tr><td><a href="#/colaborador/${c.id}">${esc(nomeBonito(c.nome))}</a><small class="d">${esc(c.funcao || '')}</small></td>${E.KS.map(k => cel(c, l, k)).join('')}
     <td class="num"><b>${fMoeda(l.total)}</b></td><td class="obs" data-obs="${c.id}">${esc(l.a.obsAuto)}${l.obs ? `<div class="obs-m">✎ ${esc(l.obs)}</div>` : ''}</td>
-    <td><input type="checkbox" data-pago="${c.id}" ${l.pago ? 'checked' : ''} ${fech ? '' : ''} style="width:auto" aria-label="Pago"></td></tr>`; }).join('')}
+    <td class="pago-cel"><input type="checkbox" data-pago="${c.id}" ${l.pago ? 'checked' : ''} style="width:auto" aria-label="Pago">${l.pago ? `<button class="btn peq" data-rec="${c.id}" title="Imprimir recibo">🧾 Recibo</button>` : ''}</td></tr>`; }).join('')}
   </tbody><tfoot><tr><th>Total</th>${E.KS.map(k => `<th class="num">${fMoeda(T.cat[k])}</th>`).join('')}<th class="num">${fMoeda(T.clt)}</th><th colspan="2"></th></tr></tfoot></table></div>
   <p class="dica">Valores em <b>negrito com fundo</b> foram digitados à mão; os outros são calculados pela escala e pelos apontamentos. Clique num valor para mudar.</p></div>
   <div class="cartao" style="margin-top:14px"><h3>Avulsos, PJ e equipe multi</h3><div class="rolagem"><table class="tab"><thead><tr><th>Nome</th><th>Regra</th><th class="num">Dias</th><th class="num">Horas</th><th class="num">Valor</th><th>Obs.</th><th>Pago</th></tr></thead><tbody>
   ${A.map(c => { const l = E.linhaAv(c, ymT); return `<tr class="click" data-av="${c.id}"><td>${esc(nomeBonito(c.nome))}<small class="d">${esc(c.tipo)}${c.cobre_setor ? ' · folguista ' + esc(c.cobre_setor) : ''}</small></td><td>${c.regra_pagamento ? `${fMoeda(c.valor_regra)} por ${c.regra_pagamento}` : '—'}</td>
-    <td class="num">${l.dias ?? ''}</td><td class="num">${l.horas ?? ''}</td><td class="num ${l.man ? 'man' : ''}">${fMoeda(l.valor)}</td><td>${esc(l.obs)}</td><td><input type="checkbox" data-pagoav="${c.id}" ${l.pago ? 'checked' : ''} style="width:auto" aria-label="Pago"></td></tr>`; }).join('') || '<tr><td colspan="7" class="vazio">Ninguém.</td></tr>'}
+    <td class="num">${l.dias ?? ''}</td><td class="num">${l.horas ?? ''}</td><td class="num ${l.man ? 'man' : ''}">${fMoeda(l.valor)}</td><td>${esc(l.obs)}</td><td class="pago-cel"><input type="checkbox" data-pagoav="${c.id}" ${l.pago ? 'checked' : ''} style="width:auto" aria-label="Pago">${l.pago ? `<button class="btn peq" data-rec="${c.id}" title="Imprimir recibo">🧾 Recibo</button>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="7" class="vazio">Ninguém.</td></tr>'}
   </tbody></table></div></div>`);
   $$('td.v').forEach(td => td.onclick = () => fech ? aviso('Mês fechado. Reabra para mudar.', true) : dlgValor(C(td.dataset.c), ymT, td.dataset.k));
   $$('td[data-obs]').forEach(td => td.onclick = () => fech ? aviso('Mês fechado. Reabra para mudar.', true) : dlgObs(C(td.dataset.obs), ymT));
-  $$('[data-pago]').forEach(i => i.onchange = async () => { try { await gravaChave('fech', { mes: ymPg + '-01', colaborador_id: i.dataset.pago }, { pago: i.checked, pago_em: i.checked ? hojeISO() : null }); _E = null; aviso(i.checked ? 'Marcado como pago.' : 'Desmarcado.'); } catch (e) { erroBanco(e); } });
-  $$('[data-pagoav]').forEach(i => { i.onclick = e => e.stopPropagation(); i.onchange = async () => { try { await gravaChave('multi', { mes: ymPg + '-01', colaborador_id: i.dataset.pagoav }, { pago: i.checked, pago_em: i.checked ? hojeISO() : null }); aviso(i.checked ? 'Marcado como pago.' : 'Desmarcado.'); } catch (e) { erroBanco(e); } }; });
+  // ao marcar como pago, já abre o recibo para imprimir (igual ao painel antigo)
+  $$('[data-pago]').forEach(i => i.onchange = async () => { if (i.checked) abreRecibos([i.dataset.pago], ymT);
+    try { await gravaChave('fech', { mes: ymPg + '-01', colaborador_id: i.dataset.pago }, { pago: i.checked, pago_em: i.checked ? hojeISO() : null }); _E = null; aviso(i.checked ? 'Marcado como pago.' : 'Desmarcado.'); rota(); } catch (e) { erroBanco(e); } });
+  $$('[data-rec]').forEach(b => b.onclick = e => { e.stopPropagation(); abreRecibos([b.dataset.rec], ymT); });
+  $$('[data-pagoav]').forEach(i => { i.onclick = e => e.stopPropagation(); i.onchange = async () => { if (i.checked) abreRecibos([i.dataset.pagoav], ymT); try { await gravaChave('multi', { mes: ymPg + '-01', colaborador_id: i.dataset.pagoav }, { pago: i.checked, pago_em: i.checked ? hojeISO() : null }); aviso(i.checked ? 'Marcado como pago.' : 'Desmarcado.'); rota(); } catch (e) { erroBanco(e); } }; });
   $$('tr[data-av]').forEach(tr => tr.onclick = () => fech ? aviso('Mês fechado. Reabra para mudar.', true) : dlgAvulso(C(tr.dataset.av), ymT));
   $('#f-fecha').onclick = async () => { if (!confirm(fech ? 'Reabrir o mês para mudanças?' : `Fechar o pagamento de ${ymNomeE(ymPg)}? Os valores ficam guardados como estão.`)) return;
     try {
@@ -288,6 +291,7 @@ function vFechamento(ymP) {
       await gravaChave('fechMeses', { mes: ymPg + '-01' }, { fechado: !fech }); aviso(fech ? 'Mês reaberto.' : 'Mês fechado.'); rota();
     } catch (e) { erroBanco(e); } };
   $('#f-regras').onclick = dlgRegras;
+  $('#f-recs').onclick = () => { const ids = L.filter(c => E.linha(c, ymT).pago).map(c => c.id).concat(A.filter(c => E.linhaAv(c, ymT).pago).map(c => c.id)); ids.length ? abreRecibos(ids, ymT) : aviso('Ninguém marcado como pago neste mês.', true); };
 }
 function dlgValor(c, ymT, k) {
   const E = EQ(), l = E.linha(c, ymT), a = l.a, ymPg = Regras.addM(ymT, 1);
@@ -408,4 +412,27 @@ function cartaoEquipeHoje() {
   const aps = S.apont.filter(a => a.data === hojeISO());
   return `<div class="cartao"><h3>Equipe hoje</h3>${Object.keys(porSetor).length ? `<ul class="lista">${Object.entries(porSetor).map(([s, cs]) => `<li><b style="min-width:110px">${esc(s)}</b><span>${cs.map(c => esc(nome1(c)) + (E.turnoDia(c, ym, d) ? ` <small style="color:var(--soft)">${esc(E.turnoDia(c, ym, d))}</small>` : '')).join(', ')}</span></li>`).join('')}</ul>` : '<p class="vazio">Ninguém escalado hoje.</p>'}
     ${aps.length ? `<p class="dica">⚑ Hoje: ${aps.map(a => `${esc(nome1(C(a.colaborador_id)))} – ${SIG[a.tipo][0]}`).join('; ')}</p>` : ''}<p style="margin:8px 0 0"><a href="#/escala/${ym}">Abrir escala →</a></p></div>`;
+}
+
+// ---------- visão geral dos colaboradores ----------
+function vPainelEquipe() {
+  const E = EQ(), ym = ymHoje(), d = +hojeISO().slice(8);
+  const ativosC = S.colab.filter(c => c.ativo), hoje = ativosC.filter(c => Regras.trabalha(E.plano(c, ym, d)));
+  const apM = S.apont.filter(a => yms(a.data) === ym), dec = S.apont.filter(a => a.extras?.dec);
+  const pend = S.trocas.filter(t => !t.compensada_por && !ehCompensacao(t));
+  const T = E.totMes(ym), ymPg = Regras.addM(ym, 1);
+  const ola = new Date().getHours() < 12 ? 'Bom dia' : new Date().getHours() < 18 ? 'Boa tarde' : 'Boa noite';
+  const aniv = ativosC.filter(c => c.nascimento && +c.nascimento.slice(5, 7) === +ym.slice(5)).sort((a, b) => a.nascimento.slice(8).localeCompare(b.nascimento.slice(8)));
+  tela(`<div class="cabeca"><div><h1>${ola}, ${esc(S.perfil.nome)}</h1><p>Colaboradores · ${new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p></div></div>
+  <div class="grade g4" style="margin-bottom:16px">
+    <a class="kpi" href="#/equipe"><b>${ativosC.length}</b><span>colaboradores ativos</span></a>
+    <a class="kpi" href="#/escala/${ym}"><b>${hoje.length}</b><span>trabalhando hoje</span></a>
+    <a class="kpi ${apM.some(a => ['FI', 'AB'].includes(a.tipo)) ? 'alerta' : ''}" href="#/apontamentos/${ym}"><b>${apM.length}</b><span>apontamentos em ${MESES[+ym.slice(5) - 1]}</span></a>
+    <a class="kpi" href="#/fechamento/${ym}"><b>${fMoeda(T.tot)}</b><span>pagamento previsto em ${MESES[+ymPg.slice(5) - 1]}</span></a></div>
+  <div class="grade g3">${cartaoEquipeHoje()}${cartaoApontMes()}
+    <div class="cartao"><h3>Para ficar de olho</h3><ul class="lista">
+      ${dec.length ? `<li>⚖ <a href="#/apontamentos/${ym}">${dec.length} caso(s) para a doutora decidir</a></li>` : ''}
+      ${pend.map(t => `<li>⇄ <a href="#/escala/${yms(t.data)}">${esc(nome1(C(t.sai_id)))} deve um plantão a ${esc(nome1(C(t.entra_id)))}</a><span class="dir">${fData(t.data)}</span></li>`).join('')}
+      ${aniv.map(c => `<li>🎂 <a href="#/colaborador/${c.id}">${esc(nomeBonito(c.nome))}</a><span class="dir">dia ${c.nascimento.slice(8)}</span></li>`).join('')}
+      ${!dec.length && !pend.length && !aniv.length ? '<li class="vazio">Nada pendente.</li>' : ''}</ul></div></div>`);
 }

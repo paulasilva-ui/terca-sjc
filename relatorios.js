@@ -105,8 +105,7 @@ function itensRecibo(c, ymT) {
   if (l.cesta) it.push([`Cesta básica (benefício alimentação) – ${ymNomeE(ymT)}`, l.cesta]);
   if (l.bonus) it.push([`Prêmio por assiduidade – ${ymNomeE(ymT)}`, l.bonus]);
   if (l.desc) { let resto = l.desc; const fal = s.dF.filter(x => x[1] !== 'AT'), dv = -vd * fal.length;
-    if (fal.length && dv && resto <= dv + 0.005) { it.push([`Desconto de vale-transporte por falta (${dl(fal.map(x => x[0]))})`, dv]); resto = Regras.r2(resto - dv); }
-    if (Math.abs(resto) > 0.005) it.push(['Outros descontos', resto]); }
+    if (fal.length && dv && resto <= dv + 0.005) { it.push([`Desconto de vale-transporte por falta (${dl(fal.map(x => x[0]))})`, dv]); resto = Regras.r2(resto - dv); } }
   return it;
 }
 function htmlRecibo(c, ymT) {

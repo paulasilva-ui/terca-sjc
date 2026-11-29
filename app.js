@@ -133,10 +133,17 @@ $('#btn-sair').onclick = async () => { await sb.auth.signOut(); location.hash = 
 
 // ---------- rotas ----------
 window.addEventListener('hashchange', () => S.perfil && rota());
+let areaAtual = 'hosp';
 function rota() {
   const [r = 'inicio', a, b] = location.hash.replace(/^#\/?/, '').split('/');
-  $$('#menu a').forEach(x => x.classList.toggle('ativo', x.dataset.r === r || (r === 'hospede' && x.dataset.r === 'hospedes') || (r === 'colaborador' && x.dataset.r === 'equipe') || (['relatorio', 'contratos', 'contrato'].includes(r) && x.dataset.r === 'financeiro') || (r === 'relatorios' && x.dataset.r === 'fechamento')));
-  const V = { inicio: vInicio, hospedes: vHospedes, hospede: () => vFicha(a, b || 'resumo'), mapa: () => vMapa(a), financeiro: () => vFinanceiro(a), pedidos: vPedidos,
+  const COLAB = ['colaboradores', 'equipe', 'colaborador', 'escala', 'apontamentos', 'fechamento', 'relatorios'];
+  if (r !== 'pedidos') areaAtual = COLAB.includes(r) ? 'colab' : 'hosp';
+  const sub = { hospede: 'hospedes', colaborador: 'equipe', relatorio: 'financeiro', contratos: 'financeiro', contrato: 'financeiro' }[r] || r;
+  $$('.areas a').forEach(x => x.classList.toggle('ativo', x.dataset.area === areaAtual && r !== 'pedidos'));
+  $$('#menu .grupo').forEach(g => g.classList.toggle('hide', g.dataset.area !== areaAtual));
+  $$('#menu a').forEach(x => x.classList.toggle('ativo', x.dataset.r === sub));
+  $('.pedidos-topo').classList.toggle('ativo', r === 'pedidos');
+  const V = { inicio: vInicio, colaboradores: vPainelEquipe, hospedes: vHospedes, hospede: () => vFicha(a, b || 'resumo'), mapa: () => vMapa(a), financeiro: () => vFinanceiro(a), pedidos: vPedidos,
     relatorio: () => vRelatorio(a), contratos: vContratos, contrato: () => vContrato(a), relatorios: () => vRelEquipe(a),
     equipe: vEquipe, colaborador: () => vColaborador(a), escala: () => vEscala(a, b), apontamentos: () => vApontamentos(a), fechamento: () => vFechamento(a) };
   (V[r] || vInicio)();
@@ -174,7 +181,7 @@ function vInicio() {
       ${!reaj.length && !semLeito.length && !ped.length ? '<li class="vazio">Nada pendente.</li>' : ''}
     </ul></div>
   </div>
-  <div class="grade g2" style="margin-top:16px">${cartaoEquipeHoje()}${cartaoApontMes()}</div>`);
+`);
 }
 
 function cartaoApontMes() {
