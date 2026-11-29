@@ -204,3 +204,19 @@ td.man{font-weight:700;background:#fff6dc}
 td.obs{font-size:13px;color:var(--soft);max-width:300px;cursor:pointer}.obs-m{color:var(--ink);margin-top:3px}
 small.d{display:block;color:var(--soft);font-size:12.5px}
 @media print{table.escala{font-size:10px}td.cel{width:22px;height:22px}.escala-rola{overflow:visible}}
+
+/* MENSALIDADES / 13ª / RELATÓRIO / CONTRATO */
+.s-info{background:#e3edf8;color:#1f4f86}
+.g13{cursor:pointer;border-width:1.5px}.g13:hover{border-color:var(--ol)}.g13.sel{border-color:var(--ol);background:var(--ol3)}
+.g13 h3 small{color:var(--soft);font-weight:400}
+.donut{display:flex;gap:18px;align-items:center;flex-wrap:wrap}.donut ul{list-style:none;margin:0;padding:0;font-size:14px}.donut li{margin:4px 0}.donut i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px}
+.rel-cab{display:none}
+.prev-rel{border:1px solid var(--line);border-radius:10px;padding:14px;max-height:420px;overflow:auto;font-size:12px;background:#fff}
+.prev-rel h1{font-size:17px;color:var(--ol)}.prev-rel h2{font-size:13px;color:var(--ol);margin:12px 0 6px;text-transform:uppercase}.prev-rel table{width:100%;border-collapse:collapse}.prev-rel th{background:var(--ol2);font-size:11px;text-align:left;padding:4px}.prev-rel td{padding:4px;border-bottom:1px solid var(--line)}
+.prev-rel .top{display:flex;justify-content:space-between;border-bottom:2px solid var(--ol);margin-bottom:8px;padding-bottom:6px}.prev-rel .org span,.prev-rel .sub{display:block;color:var(--soft);font-size:11px}
+.prev-rel .k{display:flex;gap:8px}.prev-rel .k div{flex:1;border:1px solid var(--line);border-radius:8px;padding:6px}.prev-rel .k small{display:block;color:var(--soft)}.prev-rel td.n{text-align:right}.prev-rel tr.t td{background:var(--ol2);font-weight:700}.prev-rel .obs{font-size:11px;color:var(--soft)}.prev-rel .al{background:#fbefd2;padding:6px;border-radius:6px}.prev-rel .ass,.prev-rel .ft{display:none}
+.seg{display:flex;flex-wrap:wrap;gap:6px}.seg label{margin:0}.seg input{display:none}.seg span{display:inline-block;border:1.5px solid var(--line);border-radius:8px;padding:7px 12px;cursor:pointer;color:var(--ink);font-size:14.5px}
+.seg input:checked+span{background:var(--ol);border-color:var(--ol);color:#fff}
+input.up{text-transform:uppercase}
+details summary{cursor:pointer;color:var(--ol);font-weight:600;margin-bottom:10px}
+@media print{.nao-imprime{display:none!important}.rel-cab{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid var(--ol);margin-bottom:12px;padding-bottom:6px}.rel-cab b{font-size:18px;color:var(--ol)}.rel-cab small{display:block;color:var(--soft)}.kpi{break-inside:avoid}}

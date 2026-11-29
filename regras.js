@@ -131,7 +131,7 @@
       let dEsc = ''; if (c.cobre_setor) { dEsc = 0; for (let d = 1; d <= diasMes(ymT); d++) if (trabalha(codigo(c, ymT, d))) dEsc++; }
       const dias = m.dias != null && m.dias !== '' ? m.dias : dEsc;
       const au = c.regra_pagamento === 'hora' ? (+m.horas || 0) * (+c.valor_regra || 0) : c.regra_pagamento === 'dia' ? (+dias || 0) * (+c.valor_regra || 0) : (+c.valor_regra || 0);
-      return { dias, horas: m.horas ?? '', valor: m.valor != null && m.valor !== '' ? +m.valor : r2(au), man: m.valor != null && m.valor !== '', auto: r2(au), obs: m.obs || '' };
+      return { dias, horas: m.horas ?? '', valor: m.valor != null && m.valor !== '' ? +m.valor : r2(au), man: m.valor != null && m.valor !== '', auto: r2(au), obs: m.obs || '', pago: !!m.pago, pagoEm: m.pago_em || null };
     }
     const ordem = (a, b) => { const x = ORD.indexOf(a.funcao), y = ORD.indexOf(b.funcao); return (x < 0 ? 99 : x) - (y < 0 ? 99 : y) || a.nome.localeCompare(b.nome); };
     function listaCLT(ymT) { const ymP = addM(ymT, 1), fe = E.fechado.has(ymP); return E.colab.filter(c => c.tipo === 'CLT' && (fe ? E.fech.has(ymP + '|' + c.id) : !saiu(c, ymT))).sort(ordem); }
@@ -142,7 +142,7 @@
       for (const c of listaAv(ymT)) mu += linhaAv(c, ymT).valor;
       return { clt: r2(clt), mu: r2(mu), tot: r2(clt + mu), cat };
     }
-    Object.assign(E, { row, aps, apDia, feriado, previsto, plano, codigo, info, turnoMes, turnoDia, horasTrab, ferExtra, stats, novato, saiu, temPad, auto, linha, linhaAv, listaCLT, listaAv, totMes, ordem, CAMPOS, KS });
+    Object.assign(E, { durTurno, row, aps, apDia, feriado, previsto, plano, codigo, info, turnoMes, turnoDia, horasTrab, ferExtra, stats, novato, saiu, temPad, auto, linha, linhaAv, listaCLT, listaAv, totMes, ordem, CAMPOS, KS });
     return E;
   }
   raiz.Regras = { cria, diasMes, addM, dataDe, diaSemana, r2, trabalha, ORD, PLANO, APONT_DIA, pad2 };

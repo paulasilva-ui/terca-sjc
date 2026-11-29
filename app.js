@@ -8,11 +8,11 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 
 // ---------- estado ----------
 const S = { perfil: null, hosp: [], quartos: [], leitos: [], ocup: [], resp: [], hr: [], ctr: [], vals: [], reaj: [], esp: [], lanc: [], pedidos: [],
-  colab: [], setores: [], escala: [], apont: [], feriados: [], param: [], escMes: [], fech: [], multi: [], fechMeses: [], trocas: [] };
+  colab: [], setores: [], escala: [], apont: [], feriados: [], param: [], escMes: [], fech: [], multi: [], fechMeses: [], trocas: [], docs: [] };
 const TABELAS = { hosp: 'hospedes', quartos: 'quartos', leitos: 'leitos', ocup: 'ocupacoes', resp: 'responsaveis', hr: 'hospede_responsaveis',
   ctr: 'contratos', vals: 'valores_mensalidade', reaj: 'reajustes', esp: 'valores_especiais', lanc: 'lancamentos', pedidos: 'pedidos',
   colab: 'colaboradores', setores: 'setores', escala: 'escala_dias', apont: 'apontamentos', feriados: 'feriados', param: 'parametros',
-  escMes: 'escala_mes', fech: 'fechamentos', multi: 'pagamentos_multi', fechMeses: 'fechamento_meses', trocas: 'trocas' };
+  escMes: 'escala_mes', fech: 'fechamentos', multi: 'pagamentos_multi', fechMeses: 'fechamento_meses', trocas: 'trocas', docs: 'documentos' };
 
 // ---------- formatação ----------
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -48,15 +48,6 @@ function mensalidade(hid, mes = mesAtual()) {
   const v = valoresDe(hid).filter(v => v.desde <= mes).pop(); return v ? { valor: +v.valor, especial: false } : null;
 }
 const lancDe = hid => S.lanc.filter(l => l.hospede_id === hid).sort((a, b) => (b.referencia || '').localeCompare(a.referencia || '') || (b.data_pagamento || '').localeCompare(a.data_pagamento || ''));
-function situacaoMes(h, mes = mesAtual()) {
-  if (h.tipo !== 'Permanente' || h.status !== 'ativo' && mes >= (h.saida_data || '').slice(0, 7) + '-01') return null;
-  const pagos = S.lanc.filter(l => l.hospede_id === h.id && l.tipo === 'Mensalidade' && l.referencia === mes);
-  if (pagos.length) return { st: 'ok', txt: 'Pago', l: pagos[0] };
-  const c = contratoDe(h.id); const venc = c?.dia_vencimento || 10;
-  const hoje = hojeISO(); const vencISO = mes.slice(0, 8) + String(venc).padStart(2, '0');
-  if (mes < mesAtual() || hoje > vencISO) return { st: 'atr', txt: 'Em aberto', venc: vencISO };
-  return { st: 'av', txt: 'A vencer', venc: vencISO };
-}
 
 // ---------- avisos e diálogo ----------
 let tAviso;
@@ -144,8 +135,9 @@ $('#btn-sair').onclick = async () => { await sb.auth.signOut(); location.hash = 
 window.addEventListener('hashchange', () => S.perfil && rota());
 function rota() {
   const [r = 'inicio', a, b] = location.hash.replace(/^#\/?/, '').split('/');
-  $$('#menu a').forEach(x => x.classList.toggle('ativo', x.dataset.r === r || (r === 'hospede' && x.dataset.r === 'hospedes') || (r === 'colaborador' && x.dataset.r === 'equipe')));
+  $$('#menu a').forEach(x => x.classList.toggle('ativo', x.dataset.r === r || (r === 'hospede' && x.dataset.r === 'hospedes') || (r === 'colaborador' && x.dataset.r === 'equipe') || (['relatorio', 'contratos', 'contrato'].includes(r) && x.dataset.r === 'financeiro') || (r === 'relatorios' && x.dataset.r === 'fechamento')));
   const V = { inicio: vInicio, hospedes: vHospedes, hospede: () => vFicha(a, b || 'resumo'), mapa: () => vMapa(a), financeiro: () => vFinanceiro(a), pedidos: vPedidos,
+    relatorio: () => vRelatorio(a), contratos: vContratos, contrato: () => vContrato(a), relatorios: () => vRelEquipe(a),
     equipe: vEquipe, colaborador: () => vColaborador(a), escala: () => vEscala(a, b), apontamentos: () => vApontamentos(a), fechamento: () => vFechamento(a) };
   (V[r] || vInicio)();
   window.scrollTo(0, 0);
@@ -238,6 +230,7 @@ function novoHospede(leitoPre) {
     ${campo('Leito', 'leito', leitoPre || '', { cls: 'c3', opcoes: [['', 'Sem leito por enquanto'], ...vagos.map(l => [l.id, 'Leito ' + l.id])] })}
     ${campo('Mensalidade (R$)', 'valor', '', { tipo: 'number', cls: 'c3', extra: 'step="0.01" min="0"' })}
     ${campo('Dia do vencimento', 'dia_vencimento', '5', { tipo: 'number', cls: 'c2', extra: 'min="1" max="31"' })}
+    ${campo('13ª mensalidade', 'forma_13', 'diluida', { cls: 'c4', opcoes: [['diluida', 'Diluída nas mensalidades (12 parcelas)'], ['dezembro', 'De uma vez em dezembro (13 parcelas)'], ['nao', 'Não paga 13ª']] })}
     ${campo('Responsável', 'r_nome', '', { cls: 'c4' })}
     ${campo('Parentesco', 'parentesco', '', { cls: 'c2' })}
     ${campo('Telefone do responsável', 'r_tel', '', { cls: 'c3' })}
@@ -248,14 +241,14 @@ function novoHospede(leitoPre) {
     if (f.leito) await grava('ocup', 'insert', { hospede_id: h.id, leito_id: f.leito, desde: f.admissao || hojeISO() });
     let rid = null;
     if (f.r_nome) { const [r] = await grava('resp', 'insert', { nome: f.r_nome, telefone: f.r_tel }); rid = r.id; await grava('hr', 'insert', { hospede_id: h.id, responsavel_id: r.id, papel: 'financeiro', parentesco: f.parentesco, principal: true }); }
-    await grava('ctr', 'insert', { hospede_id: h.id, responsavel_id: rid, inicio: f.admissao, dia_vencimento: f.dia_vencimento ? +f.dia_vencimento : null, ativo: true });
-    if (f.valor) await grava('vals', 'insert', { hospede_id: h.id, desde: (f.admissao || hojeISO()).slice(0, 7) + '-01', valor: +f.valor, motivo: 'Valor de entrada' });
+    await grava('ctr', 'insert', { hospede_id: h.id, responsavel_id: rid, inicio: f.admissao, dia_vencimento: f.dia_vencimento ? +f.dia_vencimento : null, forma_13: f.forma_13, ativo: true });
+    if (f.valor) await grava('vals', 'insert', { hospede_id: h.id, desde: (f.admissao || hojeISO()).slice(0, 7) + '-01', valor: +f.valor, diluida: f.forma_13 === 'diluida', motivo: 'Valor de entrada' });
     aviso('Hóspede cadastrado.'); location.hash = `#/hospede/${h.id}`;
   });
 }
 
 // ---------- FICHA ----------
-const ABAS = [['resumo', 'Resumo'], ['dados', 'Dados pessoais'], ['saude', 'Saúde'], ['responsaveis', 'Responsáveis'], ['contrato', 'Contrato e valores'], ['pagamentos', 'Pagamentos'], ['quarto', 'Quarto e histórico']];
+const ABAS = [['resumo', 'Resumo'], ['dados', 'Dados pessoais'], ['saude', 'Saúde'], ['responsaveis', 'Responsáveis'], ['contrato', 'Contrato e valores'], ['pagamentos', 'Pagamentos'], ['quarto', 'Quarto e histórico'], ['documentos', 'Documentos']];
 function vFicha(id, aba) {
   const h = H(id); if (!h) { tela('<div class="cartao">Hóspede não encontrado. <a href="#/hospedes">Voltar</a></div>'); return; }
   const l = leitoDe(h.id), i = idade(h.nascimento), m = mensalidade(h.id), s = situacaoMes(h);
@@ -271,7 +264,7 @@ function vFicha(id, aba) {
   <nav class="abas">${ABAS.map(([k, t]) => `<a href="#/hospede/${h.id}/${k}" class="${aba === k ? 'on' : ''}">${t}</a>`).join('')}</nav>
   <div id="aba"></div>`);
   $('#b-foto').onchange = e => trocaFoto(h, e.target.files[0]);
-  ({ resumo: abaResumo, dados: abaDados, saude: abaSaude, responsaveis: abaResp, contrato: abaContrato, pagamentos: abaPagamentos, quarto: abaQuarto }[aba] || abaResumo)(h);
+  ({ resumo: abaResumo, dados: abaDados, saude: abaSaude, responsaveis: abaResp, contrato: abaContrato, pagamentos: abaPagamentos, quarto: abaQuarto, documentos: abaDocumentos }[aba] || abaResumo)(h);
 }
 const area = html => { $('#aba').innerHTML = html; };
 const item = (rot, v) => `<div><span>${rot}</span><b>${v == null || v === '' ? '—' : esc(v)}</b></div>`;
@@ -402,16 +395,18 @@ function abaContrato(h) {
     ${campo('Mês do reajuste', 'mes_reajuste', c.mes_reajuste, { cls: 'c3', opcoes: [['', '—'], ...MESES.map((m, i) => [i + 1, m])] })}
     ${campo('Forma de pagamento', 'forma_pagamento', c.forma_pagamento, { cls: 'c2', opcoes: ['', 'Pix', 'Boleto', 'Transferência', 'Dinheiro'] })}
     ${campo('Conta', 'conta', c.conta, { cls: 'c2', opcoes: ['', 'PF', 'PJ'] })}${campo('Documento fiscal', 'documento_fiscal', c.documento_fiscal, { cls: 'c2', opcoes: ['', 'Nota fiscal', 'Recibo'] })}
-    <div class="c6"><label><input type="checkbox" name="decimo_terceiro" ${c.decimo_terceiro ? 'checked' : ''} style="width:auto"> Paga 13ª mensalidade</label></div></div>
-    <div class="rodape-form"><button class="btn principal" type="submit">Salvar contrato</button></div></form>
+    ${campo('13ª mensalidade', 'forma_13', c.forma_13 || (c.decimo_terceiro ? 'diluida' : ''), { cls: 'c6', opcoes: [['', '—'], ['diluida', 'Diluída nas mensalidades (12 parcelas)'], ['dezembro', 'De uma vez em dezembro (13 parcelas)'], ['nao', 'Não paga 13ª']] })}</div>
+    <p class="dica">Contrato vigente: ${(() => { const v = contratoVig(h); return v ? `${fData(v.ini)} a ${fData(v.fim)}${v.estimado ? ' (estimado pela entrada e mês do reajuste)' : ''} ${ctrTag(v)}` : '—'; })()}</p>
+    <div class="rodape-form"><a class="btn" href="#/contrato/${h.id}" style="margin-right:auto">📄 Gerar contrato em PDF</a><button class="btn" id="b-renov">🔄 Renovar contrato</button><button class="btn principal" type="submit">Salvar contrato</button></div></form>
   <div class="cartao"><h3>Valores da mensalidade</h3>
     <table class="tab"><thead><tr><th>A partir de</th><th class="num">Valor</th><th>Motivo</th></tr></thead><tbody>
-    ${V.slice().reverse().map(v => `<tr><td>${v.desde <= '2001-01-01' ? 'início' : fMes(v.desde)}</td><td class="num">${fMoeda(v.valor)}</td><td>${esc(v.motivo || '')}</td></tr>`).join('') || '<tr><td colspan="3" class="vazio">Sem valor cadastrado.</td></tr>'}
+    ${V.slice().reverse().map(v => `<tr><td>${v.desde <= '2001-01-01' ? 'início' : fMes(v.desde)}</td><td class="num">${fMoeda(v.valor)}${v.diluida != null ? `<small class="d">${v.diluida ? '13ª diluída' : '13ª em dezembro'}</small>` : ''}</td><td>${esc(v.motivo || '')}</td></tr>`).join('') || '<tr><td colspan="3" class="vazio">Sem valor cadastrado.</td></tr>'}
     </tbody></table>
     ${E.length ? `<p class="dica">Valores especiais: ${E.map(e => `${fMesCurto(e.mes)} ${fMoeda(e.valor)}`).join(' · ')}</p>` : ''}
     ${R.length ? `<p class="dica">Reajustes registrados: ${R.map(r => `${fData(r.registrado_em)} · ${esc(r.indice || '')} ${r.percentual ?? ''}% · ${fMoeda(r.valor_de)} → ${fMoeda(r.valor_para)}${r.forma ? ' · ' + esc(r.forma) : ''}`).join('<br>')}</p>` : ''}
     <div class="rodape-form"><button class="btn" id="b-esp">Valor especial de um mês</button><button class="btn principal" id="b-val">+ Novo valor / reajuste</button></div></div>
   </div>`);
+  $('#b-renov').onclick = e => { e.preventDefault(); dlgRenov(h); };
   $('#f-ctr').onsubmit = async e => { e.preventDefault(); const f = leForm(e.target);
     f.dia_vencimento = f.dia_vencimento ? +f.dia_vencimento : null; f.mes_reajuste = f.mes_reajuste ? +f.mes_reajuste : null;
     try { if (c.id) await grava('ctr', 'update', f, { id: c.id }); else await grava('ctr', 'insert', { ...f, hospede_id: h.id, ativo: true }); aviso('Contrato salvo.'); rota(); } catch (err) { erroBanco(err); } };
@@ -553,35 +548,6 @@ function novoLeito(q) {
   const prox = 'ABCDEFGH'.split('').find(x => !usados.includes(x));
   if (!confirm(`Criar o leito ${q}${prox} no quarto ${q}?`)) return;
   grava('leitos', 'insert', { id: q + prox, quarto_id: q, ativo: true }).then(() => { S.leitos.sort((a, b) => a.id.localeCompare(b.id)); aviso('Leito criado.'); rota(); }).catch(erroBanco);
-}
-
-// ---------- MENSALIDADES ----------
-function vFinanceiro(mesParam) {
-  const mes = mesParam && /^\d{4}-\d{2}$/.test(mesParam) ? mesParam + '-01' : mesAtual();
-  const L = S.hosp.filter(h => h.tipo === 'Permanente' && (h.status === 'ativo' || S.lanc.some(l => l.hospede_id === h.id && l.referencia === mes)))
-    .map(h => ({ h, s: situacaoMes(h, mes), m: mensalidade(h.id, mes) })).sort((a, b) => ({ atr: 0, av: 1, ok: 2 }[a.s?.st] - { atr: 0, av: 1, ok: 2 }[b.s?.st]) || a.h.nome.localeCompare(b.h.nome));
-  const outros = S.lanc.filter(l => l.referencia === mes && l.tipo !== 'Mensalidade');
-  const recebido = S.lanc.filter(l => l.referencia === mes).reduce((s, l) => s + (+l.valor || 0), 0);
-  const esperado = L.reduce((s, x) => s + (x.m?.valor || 0), 0);
-  const nav = d => location.hash = `#/financeiro/${addMes(mes, d).slice(0, 7)}`;
-  tela(`<div class="cabeca"><div><h1>Mensalidades</h1><p>Mês de referência: <b>${fMes(mes)}</b></p></div>
-    <div class="acoes"><button class="btn" id="f-ant">← Mês anterior</button><button class="btn" id="f-prox">Próximo mês →</button><button class="btn principal" id="f-novo">+ Registrar pagamento</button></div></div>
-  <div class="grade g4" style="margin-bottom:16px">
-    <div class="kpi"><b>${L.filter(x => x.s?.st === 'ok').length}/${L.length}</b><span>mensalidades pagas</span></div>
-    <div class="kpi ${L.some(x => x.s?.st === 'atr') ? 'alerta' : ''}"><b>${L.filter(x => x.s?.st === 'atr').length}</b><span>em aberto (vencidas)</span></div>
-    <div class="kpi"><b>${fMoeda(recebido)}</b><span>recebido no mês (tudo)</span></div>
-    <div class="kpi"><b>${fMoeda(esperado)}</b><span>mensalidades previstas</span></div></div>
-  <div class="cartao"><div class="rolagem"><table class="tab"><thead><tr><th>Hóspede</th><th>Leito</th><th>Venc.</th><th class="num">Mensalidade</th><th>Situação</th><th>Pago em</th><th class="num">Valor pago</th><th>Forma</th></tr></thead><tbody>
-  ${L.map(({ h, s, m }) => `<tr class="click" data-h="${h.id}" ${s?.l ? `data-l="${s.l.id}"` : ''}><td>${esc(nomeBonito(h.nome))}</td><td>${esc(leitoDe(h.id) || '—')}</td><td>${contratoDe(h.id)?.dia_vencimento ?? '—'}</td><td class="num">${fMoeda(m?.valor)}</td>
-    <td><span class="selo s-${s?.st}">${s?.txt || ''}</span></td><td>${fData(s?.l?.data_pagamento)}</td><td class="num">${s?.l ? fMoeda(s.l.valor) : ''}</td><td>${esc(s?.l?.forma || '')}</td></tr>`).join('')}
-  </tbody></table></div><p class="dica">Clique numa linha em aberto para registrar o pagamento, ou numa paga para corrigir.</p></div>
-  ${outros.length ? `<div class="cartao" style="margin-top:16px"><h3>Outros recebimentos do mês</h3><table class="tab"><tbody>${outros.map(l => `<tr class="click" data-l="${l.id}" data-h="${l.hospede_id}"><td>${esc(nomeBonito(H(l.hospede_id)?.nome))}</td><td>${esc(l.tipo)}</td><td>${fData(l.data_pagamento)}</td><td class="num">${fMoeda(l.valor)}</td></tr>`).join('')}</tbody></table></div>` : ''}`);
-  $('#f-ant').onclick = () => nav(-1); $('#f-prox').onclick = () => nav(1);
-  $('#f-novo').onclick = () => editaLanc(null, null);
-  $$('tr[data-h]').forEach(tr => tr.onclick = () => {
-    const h = H(tr.dataset.h), l = tr.dataset.l ? S.lanc.find(x => x.id === tr.dataset.l) : null;
-    if (l) editaLanc(h, l); else { editaLanc(h, null); const r = $('#f_ref'); if (r) r.value = mes.slice(0, 7); }
-  });
 }
 
 // ---------- PEDIDOS ----------
