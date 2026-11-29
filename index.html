@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Terça da Serra SJC · Gestão</title>
+<link rel="icon" href="logo.png">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<div id="tela-login" class="login hide">
+  <form class="login-card" id="form-login">
+    <img src="logo.png" alt="Terça da Serra – Residencial Sênior" class="login-logo">
+    <h1>Gestão da unidade</h1>
+    <p class="sub">São José dos Campos</p>
+    <label for="l-usuario">Usuário</label>
+    <input id="l-usuario" autocomplete="username" placeholder="nome.sobrenome" required>
+    <label for="l-senha">Senha</label>
+    <input id="l-senha" type="password" autocomplete="current-password" required>
+    <button class="btn principal largo" type="submit">Entrar</button>
+    <p class="erro" id="l-erro" role="alert"></p>
+  </form>
+</div>
+
+<div id="tela-app" class="hide">
+  <header class="topo">
+    <a href="#/inicio" class="marca"><img src="logo.png" alt=""><span>Terça da Serra <small>SJC</small></span></a>
+    <nav class="menu" id="menu">
+      <a href="#/inicio" data-r="inicio">Início</a>
+      <a href="#/hospedes" data-r="hospedes">Hóspedes</a>
+      <a href="#/mapa" data-r="mapa">Mapa dos quartos</a>
+      <a href="#/financeiro" data-r="financeiro">Mensalidades</a>
+      <span class="menu-off" title="Em construção">Equipe</span>
+      <a href="#/pedidos" data-r="pedidos">Pedidos <b id="n-pedidos" class="contador hide"></b></a>
+    </nav>
+    <div class="usuario"><span id="u-nome"></span><button class="btn leve" id="btn-sair">Sair</button></div>
+  </header>
+  <main id="conteudo" class="conteudo" tabindex="-1"></main>
+  <button class="btn-pedido" id="btn-pedido" title="Pedir alteração no sistema">✎ Pedir alteração</button>
+</div>
+
+<dialog id="dlg"><form method="dialog" id="dlg-form"></form></dialog>
+<div id="aviso" class="aviso" role="status"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
