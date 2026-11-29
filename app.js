@@ -7,9 +7,12 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // ---------- estado ----------
-const S = { perfil: null, hosp: [], quartos: [], leitos: [], ocup: [], resp: [], hr: [], ctr: [], vals: [], reaj: [], esp: [], lanc: [], pedidos: [] };
+const S = { perfil: null, hosp: [], quartos: [], leitos: [], ocup: [], resp: [], hr: [], ctr: [], vals: [], reaj: [], esp: [], lanc: [], pedidos: [],
+  colab: [], setores: [], escala: [], apont: [], feriados: [], param: [], escMes: [], fech: [], multi: [], fechMeses: [], trocas: [] };
 const TABELAS = { hosp: 'hospedes', quartos: 'quartos', leitos: 'leitos', ocup: 'ocupacoes', resp: 'responsaveis', hr: 'hospede_responsaveis',
-  ctr: 'contratos', vals: 'valores_mensalidade', reaj: 'reajustes', esp: 'valores_especiais', lanc: 'lancamentos', pedidos: 'pedidos' };
+  ctr: 'contratos', vals: 'valores_mensalidade', reaj: 'reajustes', esp: 'valores_especiais', lanc: 'lancamentos', pedidos: 'pedidos',
+  colab: 'colaboradores', setores: 'setores', escala: 'escala_dias', apont: 'apontamentos', feriados: 'feriados', param: 'parametros',
+  escMes: 'escala_mes', fech: 'fechamentos', multi: 'pagamentos_multi', fechMeses: 'fechamento_meses', trocas: 'trocas' };
 
 // ---------- formatação ----------
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -74,7 +77,7 @@ function abreDialogo(html, aoConfirmar) {
 }
 function leForm(el) {
   const o = {};
-  $$('[name]', el).forEach(i => { let v = i.type === 'checkbox' ? i.checked : i.value; if (typeof v === 'string') { v = v.trim(); if (v === '') v = null; } o[i.name] = v; });
+  $$('[name]', el).forEach(i => { if (i.type === 'radio') { if (i.checked) o[i.name] = i.value; return; } let v = i.type === 'checkbox' ? i.checked : i.value; if (typeof v === 'string') { v = v.trim(); if (v === '') v = null; } o[i.name] = v; });
   return o;
 }
 const campo = (rotulo, nome, valor, { tipo = 'text', cls = 'c3', opcoes = null, obrig = false, extra = '' } = {}) => {
@@ -88,13 +91,16 @@ const campo = (rotulo, nome, valor, { tipo = 'text', cls = 'c3', opcoes = null, 
 // ---------- banco ----------
 async function carregaTudo() {
   const entradas = Object.entries(TABELAS);
-  const res = await Promise.all(entradas.map(([, t]) => sb.from(t).select('*')));
-  res.forEach((r, i) => { if (r.error) throw r.error; S[entradas[i][0]] = r.data || []; });
+  // o banco entrega no máximo 1000 linhas por vez: busca em páginas
+  const tudo = async t => { let out = [], de = 0; for (;;) { const { data, error } = await sb.from(t).select('*').range(de, de + 999); if (error) throw error; out = out.concat(data || []); if (!data || data.length < 1000) return out; de += 1000; } };
+  const res = await Promise.all(entradas.map(([, t]) => tudo(t)));
+  res.forEach((r, i) => { S[entradas[i][0]] = r; });
+  _E = null;
   S.leitos.sort((a, b) => a.id.localeCompare(b.id)); S.quartos.sort((a, b) => a.id.localeCompare(b.id));
   atualizaContador();
 }
 async function grava(chave, op, dados, filtro) {
-  const t = TABELAS[chave]; let q;
+  const t = TABELAS[chave]; let q; _E = null;
   if (op === 'insert') q = sb.from(t).insert(dados).select();
   else if (op === 'update') { q = sb.from(t).update(dados); for (const [k, v] of Object.entries(filtro)) q = q.eq(k, v); q = q.select(); }
   else if (op === 'delete') { q = sb.from(t).delete(); for (const [k, v] of Object.entries(filtro)) q = q.eq(k, v); }
@@ -104,7 +110,8 @@ async function grava(chave, op, dados, filtro) {
   if (op === 'delete') S[chave] = S[chave].filter(x => !Object.entries(filtro).every(([k, v]) => x[k] === v));
   return data;
 }
-const pkDe = c => ({ hr: ['hospede_id', 'responsavel_id'], esp: ['hospede_id', 'mes'] }[c] || ['id']);
+const pkDe = c => ({ hr: ['hospede_id', 'responsavel_id'], esp: ['hospede_id', 'mes'], escMes: ['mes', 'colaborador_id'], fech: ['mes', 'colaborador_id'], multi: ['mes', 'colaborador_id'],
+  fechMeses: ['mes'], feriados: ['data'], param: ['chave'] }[c] || ['id']);
 function atualizaContador() { const n = S.pedidos.filter(p => !p.feito).length; const b = $('#n-pedidos'); b.textContent = n; b.classList.toggle('hide', !n); }
 
 // ---------- login ----------
@@ -137,8 +144,9 @@ $('#btn-sair').onclick = async () => { await sb.auth.signOut(); location.hash = 
 window.addEventListener('hashchange', () => S.perfil && rota());
 function rota() {
   const [r = 'inicio', a, b] = location.hash.replace(/^#\/?/, '').split('/');
-  $$('#menu a').forEach(x => x.classList.toggle('ativo', x.dataset.r === r || (r === 'hospede' && x.dataset.r === 'hospedes')));
-  const V = { inicio: vInicio, hospedes: vHospedes, hospede: () => vFicha(a, b || 'resumo'), mapa: () => vMapa(a), financeiro: () => vFinanceiro(a), pedidos: vPedidos };
+  $$('#menu a').forEach(x => x.classList.toggle('ativo', x.dataset.r === r || (r === 'hospede' && x.dataset.r === 'hospedes') || (r === 'colaborador' && x.dataset.r === 'equipe')));
+  const V = { inicio: vInicio, hospedes: vHospedes, hospede: () => vFicha(a, b || 'resumo'), mapa: () => vMapa(a), financeiro: () => vFinanceiro(a), pedidos: vPedidos,
+    equipe: vEquipe, colaborador: () => vColaborador(a), escala: () => vEscala(a, b), apontamentos: () => vApontamentos(a), fechamento: () => vFechamento(a) };
   (V[r] || vInicio)();
   window.scrollTo(0, 0);
 }
@@ -173,7 +181,15 @@ function vInicio() {
       ${ped.length ? `<li>✎ <a href="#/pedidos">${ped.length} pedido(s) de alteração em aberto</a></li>` : ''}
       ${!reaj.length && !semLeito.length && !ped.length ? '<li class="vazio">Nada pendente.</li>' : ''}
     </ul></div>
-  </div>`);
+  </div>
+  <div class="grade g2" style="margin-top:16px">${cartaoEquipeHoje()}${cartaoApontMes()}</div>`);
+}
+
+function cartaoApontMes() {
+  const ym = hojeISO().slice(0, 7), L = S.apont.filter(a => a.data.slice(0, 7) === ym), c = {}; L.forEach(a => c[a.tipo] = (c[a.tipo] || 0) + 1);
+  const dec = S.apont.filter(a => a.extras?.dec);
+  return `<div class="cartao"><h3>Apontamentos de ${MESES[+ym.slice(5) - 1]}</h3><div class="dados">${[['FI', 'Faltas sem atestado'], ['FJ', 'Faltas com atestado'], ['AT', 'Atrasos'], ['AB', 'Abandonos'], ['NE', 'Não foi no extra']].map(([k, t]) => `<div><span>${t}</span><b>${c[k] || 0}</b></div>`).join('')}</div>
+    ${dec.length ? `<p class="dica">⚖ ${dec.length} caso(s) esperando a decisão da doutora.</p>` : ''}<p style="margin:8px 0 0"><a href="#/apontamentos/${ym}">Ver apontamentos →</a> · <a href="#/fechamento/${ym}">Fechamento →</a></p></div>`;
 }
 
 // ---------- LISTA DE HÓSPEDES ----------
@@ -598,4 +614,4 @@ function pedeAlteracao() {
 }
 $('#btn-pedido').onclick = () => pedeAlteracao();
 
-iniciar();
+window.addEventListener('DOMContentLoaded', iniciar);

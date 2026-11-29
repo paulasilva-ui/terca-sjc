@@ -1,0 +1,410 @@
+'use strict';
+/* Equipe: cadastro, escala do mês (planejado), apontamentos (o que aconteceu) e fechamento. Usa regras.js. */
+
+const SIG = {
+  P: ['Plantão', 'c-P'], Pp: ['Plantão (padrão)', 'c-Pp'], E: ['Plantão extra', 'c-E'], X: ['Folga', 'c-X'], FE: ['Férias', 'c-FE'], AF: ['Afastamento', 'c-AF'],
+  FI: ['Falta injustificada', 'c-FI'], FJ: ['Falta com atestado', 'c-FJ'], AT: ['Atraso / saiu antes', 'c-AT'], AB: ['Abandono de plantão', 'c-AB'],
+  NE: ['Não foi no extra', 'c-NE'], OB: ['Observação', 'c-OB']
+};
+const TIPOS_AP = ['FI', 'FJ', 'AT', 'AB', 'NE', 'OB'];
+const QUEM = ['Carol (enfermeira)', 'Paula', 'Dra. Rebeca', 'Outro'];
+const DSEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+const yms = iso => iso.slice(0, 7);
+const ymHoje = () => hojeISO().slice(0, 7);
+const ymOk = s => (s && /^\d{4}-\d{2}$/.test(s)) ? s : ymHoje();
+const ymNomeE = ym => `${MESES[+ym.slice(5, 7) - 1]} de ${ym.slice(0, 4)}`;
+const nome1 = c => nomeBonito(c?.nome || '').split(' ')[0];
+const novoUUID = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
+const parseH = v => { if (v == null || v === '') return null; const s = String(v).trim().replace(',', '.'); const m = /^(\d{1,2}):(\d{2})$/.exec(s); if (m) return +m[1] + (+m[2]) / 60; const n = parseFloat(s); return isNaN(n) ? null : n; };
+const fH = h => { if (h == null || h === '') return ''; const m = Math.round(h * 60); return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'); };
+const padraoTxt = p => !p ? 'sem padrão' : p === '10' ? '12x36' : p === '1111100' ? '5x2 (seg a sex)' : p.length === 14 ? 'escala de 14 dias' : p.length === 7 ? 'semanal' : `ciclo de ${p.length} dias`;
+
+// ---------- motor de regras ----------
+let _E = null;
+function EQ() {
+  if (_E) return _E;
+  _E = Regras.cria({ R: S.param.find(p => p.chave === 'regras_pagamento')?.valor || {}, colab: S.colab, escala: S.escala, apont: S.apont, feriados: S.feriados,
+    escalaMes: S.escMes, fech: S.fech, multi: S.multi, fechMeses: S.fechMeses });
+  return _E;
+}
+const C = id => S.colab.find(c => c.id === id);
+
+// grava sem duplicar: acha por chave (ex.: colaborador+data) e atualiza; senão insere
+async function gravaChave(chave, filtro, dados) {
+  const ex = S[chave].find(r => Object.entries(filtro).every(([k, v]) => r[k] === v));
+  if (ex) { const pk = pkDe(chave); const f = {}; pk.forEach(k => f[k] = ex[k]); return (await grava(chave, 'update', dados, f))[0]; }
+  return (await grava(chave, 'insert', { ...filtro, ...dados }))[0];
+}
+
+// ---------- ESCALA: gravação ----------
+const escRow = (cid, data) => S.escala.find(r => r.colaborador_id === cid && r.data === data);
+async function setPlano(cid, data, codigo, extra = {}) {
+  const r = escRow(cid, data);
+  if (!codigo) {
+    if (r && r.turno) await grava('escala', 'update', { codigo: 'OBS', horas: null, motivo: null, no_lugar_de: null, troca_id: null, extras: {} }, { id: r.id });
+    else if (r) await grava('escala', 'delete', null, { id: r.id });
+    return;
+  }
+  const base = { codigo, horas: null, motivo: null, no_lugar_de: null, troca_id: null, extras: r?.extras?.fc ? { fc: 1 } : {} };
+  await gravaChave('escala', { colaborador_id: cid, data }, { ...base, ...extra });
+}
+const ehCompensacao = t => S.trocas.some(x => x.compensada_por === t.id);
+async function desfazTroca(id) {
+  for (const r of S.escala.filter(r => r.troca_id === id)) {
+    if (r.turno) await grava('escala', 'update', { codigo: 'OBS', troca_id: null, motivo: null, no_lugar_de: null }, { id: r.id });
+    else await grava('escala', 'delete', null, { id: r.id });
+  }
+  for (const t of S.trocas.filter(t => t.compensada_por === id)) await grava('trocas', 'update', { compensada_por: null }, { id: t.id });
+  if (S.trocas.find(t => t.id === id)) await grava('trocas', 'delete', null, { id });
+}
+async function fazTroca(sai, entra, data) {
+  if (!sai || !entra || sai === entra) return null;
+  for (const tid of [escRow(sai, data)?.troca_id, escRow(entra, data)?.troca_id].filter(Boolean)) await desfazTroca(tid);
+  const id = novoUUID();
+  const pend = S.trocas.filter(t => !t.compensada_por && !ehCompensacao(t) && t.sai_id === entra && t.entra_id === sai).sort((a, b) => a.data.localeCompare(b.data))[0];
+  const [t] = await grava('trocas', 'insert', { id, setor: C(sai)?.setor_id || C(sai)?.cobre_setor, data, sai_id: sai, entra_id: entra, registrado_em: hojeISO() });
+  await setPlano(sai, data, 'X', { troca_id: id, motivo: `Troca: ${nome1(C(entra))} trabalha no lugar` });
+  await setPlano(entra, data, 'P', { troca_id: id, no_lugar_de: sai });
+  if (pend) await grava('trocas', 'update', { compensada_por: id }, { id: pend.id });
+  return { t, pend };
+}
+
+// ---------- ESCALA: tela ----------
+let escSetor = null, escAp = false;
+function setoresLista() { return S.setores.slice().sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0)).map(s => s.id).filter(id => id !== 'Gestão'); }
+function pessoasDoSetor(setor, ym) {
+  const E = EQ();
+  return S.colab.filter(c => (c.setor_id === setor || c.cobre_setor === setor) && !E.saiu(c, ym) && (c.tipo === 'CLT' || c.cobre_setor || c.padrao) &&
+    (c.ativo || Array.from({ length: Regras.diasMes(ym) }, (_, i) => E.plano(c, ym, i + 1)).some(Boolean))).sort(E.ordem);
+}
+function vEscala(ymP, setorP) {
+  const ym = ymOk(ymP), E = EQ(), n = Regras.diasMes(ym), hj = hojeISO();
+  const setores = setoresLista(); escSetor = setorP ? decodeURIComponent(setorP) : (escSetor && setores.includes(escSetor) ? escSetor : setores[0]);
+  const P = pessoasDoSetor(escSetor, ym);
+  const regra = S.setores.find(s => s.id === escSetor)?.regra;
+  const dias = Array.from({ length: n }, (_, i) => i + 1);
+  const cab = dias.map(d => { const dt = Regras.dataDe(ym, d), f = E.feriado(ym, d), w = Regras.diaSemana(ym, d);
+    return `<th class="dia ${w === 0 || w === 6 ? 'fds' : ''} ${f ? 'fer' : ''} ${dt === hj ? 'hoje' : ''}" title="${f ? esc(f.nome) : ''}">${d}<small>${DSEM[w].slice(0, 1).toUpperCase()}</small></th>`; }).join('');
+  const linhas = P.map(c => `<tr><th class="pessoa"><a href="#/colaborador/${c.id}">${esc(nomeBonito(c.nome).split(' ').slice(0, 2).join(' '))}</a><small>${esc(E.turnoMes(c, ym) || c.funcao || '')}${c.cobre_setor ? ' · folguista' : ''}</small></th>${dias.map(d => {
+      const pl = E.plano(c, ym, d), aps = E.aps(c, ym, d), r = E.row(c, ym, d), dt = Regras.dataDe(ym, d), w = Regras.diaSemana(ym, d);
+      const ap = aps[0]; const mostra = escAp && ap ? ap.tipo : pl;
+      const cls = SIG[mostra]?.[1] || '';
+      const tit = [SIG[pl]?.[0] || 'Não trabalha', r?.turno ? 'turno ' + r.turno : '', r?.motivo || '', r?.no_lugar_de ? 'no lugar de ' + nome1(C(r.no_lugar_de)) : '', ...aps.map(a => '⚑ ' + SIG[a.tipo][0] + (a.motivo ? ': ' + a.motivo : ''))].filter(Boolean).join(' · ');
+      return `<td class="cel ${cls} ${w === 0 || w === 6 ? 'fds' : ''} ${E.feriado(ym, d) ? 'fer' : ''} ${dt === hj ? 'hoje' : ''}" data-c="${c.id}" data-d="${d}" title="${esc(tit)}">${mostra === 'Pp' ? 'P' : esc(mostra || '')}${r?.troca_id ? '<i class="mk tr">⇄</i>' : ''}${!escAp && aps.length ? '<i class="mk ap"></i>' : ''}</td>`;
+    }).join('')}</tr>`).join('');
+  const tot = dias.map(d => `<td class="tot">${P.filter(c => Regras.trabalha(E.plano(c, ym, d))).length || ''}</td>`).join('');
+  const pend = S.trocas.filter(t => !t.compensada_por && !ehCompensacao(t) && (t.setor === escSetor || [C(t.sai_id)?.setor_id, C(t.entra_id)?.setor_id].includes(escSetor)));
+  tela(`<div class="cabeca"><div><h1>Escala do mês</h1><p><b>${ymNomeE(ym)}</b> · o planejado. Faltas e atrasos ficam em <a href="#/apontamentos/${ym}">Apontamentos</a>.</p></div>
+    <div class="acoes"><a class="btn" href="#/escala/${Regras.addM(ym, -1)}">← ${MESES[+Regras.addM(ym, -1).slice(5) - 1]}</a><a class="btn" href="#/escala/${Regras.addM(ym, 1)}">${MESES[+Regras.addM(ym, 1).slice(5) - 1]} →</a>
+    <button class="btn" id="e-fer">Feriados</button><button class="btn" onclick="print()">Imprimir</button></div></div>
+  <div class="filtros"><div class="chips">${setores.map(s => `<a class="chip ${s === escSetor ? 'on' : ''}" href="#/escala/${ym}/${encodeURIComponent(s)}">${esc(s)}</a>`).join('')}</div>
+    <label style="display:flex;gap:6px;align-items:center;margin:0;color:var(--ink)"><input type="checkbox" id="e-ap" ${escAp ? 'checked' : ''} style="width:auto"> Mostrar apontamentos na grade</label></div>
+  ${regra ? `<p class="dica" style="margin:-4px 0 12px">📋 ${esc(regra)}</p>` : ''}
+  <div class="cartao escala-box"><div class="escala-rola"><table class="escala"><thead><tr><th class="pessoa">Colaborador</th>${cab}</tr></thead><tbody>${linhas || `<tr><td colspan="${n + 1}" class="vazio">Ninguém neste setor.</td></tr>`}</tbody>
+    <tfoot><tr><th class="pessoa">Trabalhando</th>${tot}</tr></tfoot></table></div>
+    <div class="legenda" style="margin-top:10px">${['P', 'E', 'X', 'FE', 'AF'].map(k => `<span><i class="${SIG[k][1]}"></i>${k} ${SIG[k][0]}</span>`).join('')}<span><i class="mk-leg"></i>tem apontamento</span><span>⇄ troca</span></div>
+    <p class="dica">Clique num dia para marcar plantão, extra, folga, férias, troca ou turno diferente.</p></div>
+  ${pend.length ? `<div class="cartao" style="margin-top:14px"><h3>Trocas esperando compensação</h3><ul class="lista">${pend.map(t => `<li>⇄ <span><b>${fData(t.data)}</b>: ${esc(nome1(C(t.entra_id)))} trabalhou no lugar de ${esc(nome1(C(t.sai_id)))} — falta ${esc(nome1(C(t.sai_id)))} devolver um plantão.</span><button class="btn peq dir" data-comp="${t.id}">Compensar</button></li>`).join('')}</ul></div>` : ''}`);
+  $('#e-ap').onchange = e => { escAp = e.target.checked; rota(); };
+  $('#e-fer').onclick = () => dlgFeriados(ym);
+  $$('td.cel').forEach(td => td.onclick = () => dlgDia(C(td.dataset.c), ym, +td.dataset.d));
+  $$('[data-comp]').forEach(b => b.onclick = () => dlgCompensa(S.trocas.find(t => t.id === b.dataset.comp)));
+}
+
+function dlgDia(c, ym, d) {
+  const E = EQ(), data = Regras.dataDe(ym, d), pl = E.plano(c, ym, d), r = E.row(c, ym, d), aps = E.aps(c, ym, d), w = Regras.diaSemana(ym, d), f = E.feriado(ym, d);
+  const trab = Regras.trabalha(pl);
+  const st = c.cobre_setor || c.setor_id;
+  const colegas = S.colab.filter(k => k.ativo && k.id !== c.id && st && (k.setor_id === st || k.cobre_setor === st)).sort((a, b) => a.nome.localeCompare(b.nome));
+  const op = (v, t, dica = '') => `<label class="opc"><input type="radio" name="acao" value="${v}"> <span><b>${t}</b>${dica ? `<small>${dica}</small>` : ''}</span></label>`;
+  abreDialogo(`<h2>${esc(nomeBonito(c.nome))}</h2>
+    <p class="dica" style="margin:-8px 0 12px">${DSEM[w]}, ${fData(data)}${f ? ` · <b>${esc(f.nome)}</b>` : ''} · hoje na escala: <b>${SIG[pl]?.[0] || 'não trabalha'}</b>${r?.turno ? ' · turno ' + esc(r.turno) : ''}${r?.troca_id ? ' · (troca)' : ''}</p>
+    ${aps.length ? `<div class="alerta-box">⚑ Apontamentos neste dia: ${aps.map(a => `<b>${SIG[a.tipo][0]}</b>${a.motivo ? ' – ' + esc(a.motivo) : ''}`).join('; ')}</div>` : ''}
+    <div class="opcoes">
+      ${op('P', 'Plantão', 'marca que trabalha neste dia')}
+      ${op('E', 'Plantão extra', 'dia a mais, entra no fechamento')}
+      ${op('X', 'Folga', 'tira o plantão deste dia')}
+      ${op('FE', 'Férias', 'pode repetir por vários dias')}
+      ${op('AF', 'Afastamento', 'pode repetir por vários dias')}
+      ${op('TR', trab ? 'Trocar plantão' : 'Cobrir plantão de alguém', trab ? 'outra pessoa trabalha no lugar' : 'esta pessoa trabalha no lugar de um colega')}
+      ${op('T', 'Turno diferente neste dia', 'ex.: 7h–13h')}
+      ${op('VOLTA', 'Voltar ao padrão', r?.troca_id ? 'desfaz a troca' : 'apaga a marcação deste dia')}
+    </div>
+    <div class="form" id="campos" style="margin-top:12px">
+      <div class="c2 so-E">${campo('Horas do extra', 'h', fH(r?.horas ?? EQ().R.hPl), { cls: 'c6', extra: 'placeholder="12 ou 6:30"' })}</div>
+      <div class="c4 so-E">${campo('Motivo / observação', 'mot', r?.motivo || '', { cls: 'c6' })}</div>
+      <div class="c3 so-E">${campo('No lugar de (opcional)', 'lug', r?.no_lugar_de || '', { cls: 'c6', opcoes: [['', '—'], ...colegas.map(k => [k.id, nomeBonito(k.nome)])] })}</div>
+      <div class="c3 so-FE so-AF">${campo('Repetir pelos próximos dias', 'rep', '0', { tipo: 'number', cls: 'c6', extra: 'min="0" max="60"' })}</div>
+      <div class="c6 so-TR">${campo(trab ? 'Quem vai trabalhar no lugar' : 'No lugar de quem', 'outro', '', { cls: 'c6', opcoes: [['', 'Escolha…'], ...colegas.map(k => [k.id, nomeBonito(k.nome) + (Regras.trabalha(E.plano(k, ym, d)) ? ' (trabalha neste dia)' : '')])] })}</div>
+      <div class="c3 so-T">${campo('Turno', 'turno', r?.turno || '', { cls: 'c6', extra: 'placeholder="7h–19h"' })}</div>
+      ${f && c.tipo === 'CLT' && c.padrao !== '10' ? `<div class="c6"><label><input type="checkbox" name="fc" ${r?.extras?.fc ? 'checked' : ''} style="width:auto"> Feriado trabalhado como dia comum (não conta como extra)</label></div>` : ''}
+    </div>
+    <div class="rodape-form"><a class="btn" href="#/apontamentos/${ym}" id="d-ap" style="margin-right:auto">⚑ Registrar apontamento</a><button class="btn" data-fechar>Cancelar</button><button class="btn principal" type="submit">Salvar</button></div>`, async fm => {
+    const acao = fm.acao;
+    const fc = fm.fc != null && fm.fc !== (r?.extras?.fc ? true : false);
+    if (acao == null && fc) { await gravaChave('escala', { colaborador_id: c.id, data }, { codigo: r?.codigo || 'OBS', extras: { ...(r?.extras || {}), fc: fm.fc ? 1 : undefined } }); aviso('Salvo.'); rota(); return; }
+    if (acao == null) { aviso('Escolha o que fazer neste dia.', true); return false; }
+    if (acao === 'VOLTA') { if (r?.troca_id) await desfazTroca(r.troca_id); else await setPlano(c.id, data, ''); }
+    else if (acao === 'E') await setPlano(c.id, data, 'E', { horas: parseH(fm.h), motivo: fm.mot, no_lugar_de: fm.lug });
+    else if (acao === 'T') { if (!fm.turno) { aviso('Informe o turno.', true); return false; } await gravaChave('escala', { colaborador_id: c.id, data }, { codigo: r?.codigo || 'OBS', turno: fm.turno }); }
+    else if (acao === 'TR') {
+      if (!fm.outro) { aviso('Escolha a pessoa da troca.', true); return false; }
+      const res = trab ? await fazTroca(c.id, fm.outro, data) : await fazTroca(fm.outro, c.id, data);
+      if (res?.pend) aviso('Troca salva — e ela compensou uma troca anterior entre as duas.'); else aviso('Troca salva. Ela fica esperando compensação.');
+      _E = null; rota(); return;
+    } else {
+      const rep = ['FE', 'AF'].includes(acao) ? Math.max(0, Math.min(60, +fm.rep || 0)) : 0;
+      let y = ym, dd = d;
+      for (let i = 0; i <= rep; i++) { await setPlano(c.id, Regras.dataDe(y, dd), acao); dd++; if (dd > Regras.diasMes(y)) { dd = 1; y = Regras.addM(y, 1); } }
+    }
+    if (fm.fc != null && fc) { const r2 = escRow(c.id, data); if (r2) await grava('escala', 'update', { extras: { ...(r2.extras || {}), fc: fm.fc ? 1 : undefined } }, { id: r2.id }); }
+    aviso('Escala atualizada.'); rota();
+  });
+  const f2 = $('#dlg-form');
+  const mostra = () => { const v = f2.querySelector('input[name=acao]:checked')?.value; $$('#campos [class*="so-"]', f2).forEach(el => el.style.display = el.className.split(' ').some(k => k === 'so-' + v) ? '' : 'none'); };
+  $$('input[name=acao]', f2).forEach(i => i.onchange = mostra); mostra();
+  $('#d-ap').onclick = e => { e.preventDefault(); $('#dlg').close(); dlgApont(null, { colaborador_id: c.id, data }); };
+}
+function dlgCompensa(t) {
+  const E = EQ(), sai = C(t.sai_id), entra = C(t.entra_id), op = [];
+  let y = yms(t.data);
+  for (let m = 0; m < 3; m++, y = Regras.addM(y, 1)) for (let d = 1; d <= Regras.diasMes(y); d++) {
+    const dt = Regras.dataDe(y, d); if (dt <= t.data || dt < hojeISO()) continue;
+    if (Regras.trabalha(E.plano(entra, y, d)) && !Regras.trabalha(E.plano(sai, y, d))) op.push([dt, `${DSEM[Regras.diaSemana(y, d)]} ${fData(dt)} · plantão de ${nome1(entra)}`]);
+  }
+  abreDialogo(`<h2>Compensar troca</h2><p>${esc(nome1(entra))} trabalhou no lugar de ${esc(nome1(sai))} em ${fData(t.data)}. Escolha o dia em que <b>${esc(nome1(sai))}</b> trabalha no lugar de <b>${esc(nome1(entra))}</b>:</p>
+    <div class="form">${campo('Dia', 'dia', '', { cls: 'c6', obrig: true, opcoes: [['', op.length ? 'Escolha…' : 'Nenhum plantão disponível nos próximos meses'], ...op] })}</div>
+    <div class="rodape-form"><button class="btn" data-fechar>Cancelar</button><button class="btn principal" type="submit">Compensar neste dia</button></div>`, async f => {
+    if (!f.dia) return false; await fazTroca(entra.id, sai.id, f.dia); aviso('Troca compensada.'); rota();
+  });
+}
+function dlgFeriados(ym) {
+  const ano = ym.slice(0, 4), L = S.feriados.filter(f => f.data.startsWith(ano) || f.data.startsWith(String(+ano + 1))).sort((a, b) => a.data.localeCompare(b.data));
+  abreDialogo(`<h2>Feriados e pontos facultativos</h2>
+    <ul class="lista" style="max-height:300px;overflow:auto">${L.map(f => `<li><b>${fData(f.data)}</b> ${esc(f.nome)} <span class="selo ${f.tipo === 'PF' ? 's-cinza' : 's-av'}">${f.tipo === 'PF' ? 'ponto facultativo' : 'feriado'}</span><button class="btn peq perigo dir" data-tira="${f.data}">Tirar</button></li>`).join('') || '<li class="vazio">Nenhum.</li>'}</ul>
+    <div class="form" style="margin-top:12px">${campo('Data', 'data', '', { tipo: 'date', cls: 'c2', obrig: true })}${campo('Nome', 'nome', '', { cls: 'c2', obrig: true })}${campo('Tipo', 'tipo', 'F', { cls: 'c2', opcoes: [['F', 'Feriado'], ['PF', 'Ponto facultativo']] })}</div>
+    <p class="dica">Feriado trabalhado por quem é CLT e não faz 12x36 conta como plantão extra no fechamento.</p>
+    <div class="rodape-form"><button class="btn" data-fechar>Fechar</button><button class="btn principal" type="submit">Adicionar</button></div>`, async f => {
+    await gravaChave('feriados', { data: f.data }, { nome: f.nome, tipo: f.tipo }); aviso('Feriado salvo.'); rota();
+  });
+  $$('[data-tira]', $('#dlg')).forEach(b => b.onclick = async e => { e.preventDefault(); if (!confirm('Tirar este feriado?')) return;
+    try { await grava('feriados', 'delete', null, { data: b.dataset.tira }); $('#dlg').close(); aviso('Feriado retirado.'); rota(); } catch (er) { erroBanco(er); } });
+}
+
+// ---------- APONTAMENTOS ----------
+let apFiltro = { p: '', t: '' };
+function vApontamentos(ymP) {
+  const ym = ymOk(ymP), E = EQ();
+  const L = S.apont.filter(a => yms(a.data) === ym && (!apFiltro.p || a.colaborador_id === apFiltro.p) && (!apFiltro.t || a.tipo === apFiltro.t))
+    .sort((a, b) => a.data.localeCompare(b.data) || (C(a.colaborador_id)?.nome || '').localeCompare(C(b.colaborador_id)?.nome || ''));
+  const extras = S.escala.filter(r => yms(r.data) === ym && r.codigo === 'E' && (!apFiltro.p || r.colaborador_id === apFiltro.p)).sort((a, b) => a.data.localeCompare(b.data));
+  const cont = {}; S.apont.filter(a => yms(a.data) === ym).forEach(a => cont[a.tipo] = (cont[a.tipo] || 0) + 1);
+  const pessoas = S.colab.filter(c => c.ativo || S.apont.some(a => a.colaborador_id === c.id && yms(a.data) === ym)).sort((a, b) => a.nome.localeCompare(b.nome));
+  tela(`<div class="cabeca"><div><h1>Apontamentos</h1><p><b>${ymNomeE(ym)}</b> · o que aconteceu de verdade: faltas, atestados, atrasos, abandonos e extras que não aconteceram. Não mexe na escala.</p></div>
+    <div class="acoes"><a class="btn" href="#/apontamentos/${Regras.addM(ym, -1)}">← ${MESES[+Regras.addM(ym, -1).slice(5) - 1]}</a><a class="btn" href="#/apontamentos/${Regras.addM(ym, 1)}">${MESES[+Regras.addM(ym, 1).slice(5) - 1]} →</a><button class="btn principal" id="a-novo">+ Novo apontamento</button></div></div>
+  <div class="grade g4" style="margin-bottom:14px">${['FI', 'FJ', 'AT', 'AB'].map(k => `<div class="kpi ${k === 'FI' || k === 'AB' ? (cont[k] ? 'alerta' : '') : ''}"><b>${cont[k] || 0}</b><span>${SIG[k][0]}</span></div>`).join('')}</div>
+  <div class="filtros"><select id="a-p" aria-label="Colaborador"><option value="">Todos os colaboradores</option>${pessoas.map(c => `<option value="${c.id}" ${apFiltro.p === c.id ? 'selected' : ''}>${esc(nomeBonito(c.nome))}</option>`).join('')}</select>
+    <select id="a-t" aria-label="Tipo"><option value="">Todos os tipos</option>${TIPOS_AP.map(k => `<option value="${k}" ${apFiltro.t === k ? 'selected' : ''}>${SIG[k][0]}</option>`).join('')}</select></div>
+  <div class="cartao"><div class="rolagem"><table class="tab"><thead><tr><th>Dia</th><th>Colaborador</th><th>O quê</th><th class="num">Horas</th><th>Motivo</th><th>Quem anotou</th><th>Escala do dia</th></tr></thead><tbody>
+  ${L.map(a => { const c = C(a.colaborador_id), d = +a.data.slice(8), x = a.extras || {};
+    return `<tr class="click" data-a="${a.id}"><td>${DSEM[Regras.diaSemana(ym, d)]} ${fData(a.data).slice(0, 5)}</td><td>${esc(nomeBonito(c?.nome))}</td><td><span class="selo ${SIG[a.tipo][1]}">${SIG[a.tipo][0]}</span>${x.nd ? ' <small>não desconta</small>' : ''}${x.nb ? ' <small>mantém bônus</small>' : ''}${x.dec ? ' <small>⚖ doutora decide</small>' : ''}</td>
+      <td class="num">${fH(a.horas)}</td><td>${esc(a.motivo || '')}</td><td>${esc(a.quem || '')}</td><td>${c ? (SIG[E.plano(c, ym, d)]?.[0] || 'não trabalharia') : ''}</td></tr>`; }).join('') || '<tr><td colspan="7" class="vazio">Nenhum apontamento neste mês.</td></tr>'}
+  </tbody></table></div><p class="dica">Clique numa linha para corrigir ou apagar.</p></div>
+  <div class="cartao" style="margin-top:14px"><h3>Plantões extras marcados na escala (${extras.length})</h3>
+    <p class="dica" style="margin-top:-6px">Vêm da escala. Se alguém não foi, registre "Não foi no extra".</p>
+    <ul class="lista">${extras.map(r => `<li><b>${fData(r.data).slice(0, 5)}</b> ${esc(nomeBonito(C(r.colaborador_id)?.nome))}<span class="dir">${fH(r.horas ?? E.R.hPl)}h${r.motivo ? ' · ' + esc(r.motivo) : ''}${r.no_lugar_de ? ' · no lugar de ' + esc(nome1(C(r.no_lugar_de))) : ''}</span></li>`).join('') || '<li class="vazio">Nenhum.</li>'}</ul></div>`);
+  $('#a-p').onchange = e => { apFiltro.p = e.target.value; rota(); };
+  $('#a-t').onchange = e => { apFiltro.t = e.target.value; rota(); };
+  $('#a-novo').onclick = () => dlgApont(null, { data: ym === ymHoje() ? hojeISO() : ym + '-01' });
+  $$('tr[data-a]').forEach(tr => tr.onclick = () => dlgApont(S.apont.find(a => a.id === tr.dataset.a)));
+}
+function dlgApont(a, pre = {}) {
+  const v = a || pre, x = a?.extras || {}, quemOutro = v.quem && !QUEM.includes(v.quem);
+  const pessoas = S.colab.filter(c => c.ativo || c.id === v.colaborador_id).sort((p, q) => p.nome.localeCompare(q.nome));
+  abreDialogo(`<h2>${a ? 'Corrigir apontamento' : 'Novo apontamento'}</h2><div class="form">
+    ${campo('Colaborador', 'colaborador_id', v.colaborador_id, { cls: 'c4', obrig: true, opcoes: [['', 'Escolha…'], ...pessoas.map(c => [c.id, nomeBonito(c.nome)])] })}
+    ${campo('Dia', 'data', v.data, { tipo: 'date', cls: 'c2', obrig: true })}
+    ${campo('O que aconteceu', 'tipo', v.tipo || 'FI', { cls: 'c3', opcoes: TIPOS_AP.map(k => [k, SIG[k][0]]) })}
+    ${campo('Horas (atraso, abandono ou extra)', 'h', fH(v.horas), { cls: 'c3', extra: 'placeholder="0:40"' })}
+    ${campo('Motivo', 'motivo', v.motivo, { cls: 'c6' })}
+    ${campo('Quem anotou', 'quem', quemOutro ? 'Outro' : (v.quem || 'Paula'), { cls: 'c3', opcoes: QUEM })}
+    ${campo('Nome (se outro)', 'quem2', quemOutro ? v.quem : '', { cls: 'c3' })}
+    <div class="c6 chks"><label><input type="checkbox" name="nd" ${x.nd ? 'checked' : ''} style="width:auto"> Não descontar no pagamento</label>
+      <label><input type="checkbox" name="nb" ${x.nb ? 'checked' : ''} style="width:auto"> Não tirar o bônus</label>
+      <label><input type="checkbox" name="dec" ${x.dec ? 'checked' : ''} style="width:auto"> ⚖ Para a doutora decidir</label></div></div>
+    <p class="dica" id="ap-aviso"></p>
+    <div class="rodape-form">${a ? '<button class="btn perigo" id="ap-apaga" style="margin-right:auto">Apagar</button>' : ''}<button class="btn" data-fechar>Cancelar</button><button class="btn principal" type="submit">Salvar</button></div>`, async f => {
+    const h = parseH(f.h);
+    if (['AT', 'AB'].includes(f.tipo) && h == null) { aviso('Informe quanto tempo (ex.: 0:40 ou 1:00).', true); return false; }
+    const outro = S.apont.find(z => z.id !== a?.id && z.colaborador_id === f.colaborador_id && z.data === f.data && Regras.APONT_DIA.includes(z.tipo));
+    if (outro && Regras.APONT_DIA.includes(f.tipo)) { aviso(`Já existe "${SIG[outro.tipo][0]}" para essa pessoa nesse dia. Corrija o que já existe.`, true); return false; }
+    const ex = {}; if (f.nd) ex.nd = 1; if (f.nb && f.tipo !== 'AT') ex.nb = 1; if (f.dec) ex.dec = 1;
+    const d = { colaborador_id: f.colaborador_id, data: f.data, tipo: f.tipo, horas: h, motivo: f.motivo, quem: f.quem === 'Outro' ? (f.quem2 || 'Outro') : f.quem, extras: { ...(a?.extras || {}), nd: undefined, nb: undefined, dec: undefined, ...ex } };
+    Object.keys(d.extras).forEach(k => d.extras[k] === undefined && delete d.extras[k]);
+    if (a) await grava('apont', 'update', d, { id: a.id }); else await grava('apont', 'insert', { ...d, registrado_em: hojeISO() });
+    aviso('Apontamento salvo.'); location.hash = `#/apontamentos/${yms(f.data)}`; rota();
+  });
+  const f2 = $('#dlg-form');
+  const confere = () => { const cid = $('#f_colaborador_id', f2).value, dt = $('#f_data', f2).value, t = $('#f_tipo', f2).value, c = C(cid); let m = '';
+    if (c && /^\d{4}-\d{2}-\d{2}$/.test(dt)) { const pl = EQ().plano(c, yms(dt), +dt.slice(8));
+      if (['FI', 'FJ', 'AT', 'AB'].includes(t) && !Regras.trabalha(pl)) m = `⚠ Pela escala, ${nome1(c)} não trabalharia neste dia (${SIG[pl]?.[0] || 'sem plantão'}).`;
+      if (t === 'NE' && pl !== 'E') m = `⚠ Não há plantão extra marcado na escala para ${nome1(c)} neste dia.`; }
+    $('#ap-aviso', f2).textContent = m; };
+  ['f_colaborador_id', 'f_data', 'f_tipo'].forEach(i => $('#' + i, f2).addEventListener('change', confere)); confere();
+  if (a) $('#ap-apaga', f2).onclick = async e => { e.preventDefault(); if (!confirm('Apagar este apontamento?')) return;
+    try { await grava('apont', 'delete', null, { id: a.id }); $('#dlg').close(); aviso('Apontamento apagado.'); rota(); } catch (er) { erroBanco(er); } };
+}
+
+// ---------- FECHAMENTO ----------
+const KN = { vt: 'Vale-transp.', desc: 'Descontos', adic: 'Adicionais', cesta: 'Cesta', sal: 'Salário', bonus: 'Bônus' };
+function vFechamento(ymP) {
+  const ymT = ymOk(ymP), ymPg = Regras.addM(ymT, 1), E = EQ(), fech = E.fechado.has(ymPg);
+  const L = E.listaCLT(ymT), A = E.listaAv(ymT), T = E.totMes(ymT);
+  const cel = (c, l, k) => `<td class="num v ${l[k + 'M'] ? 'man' : ''}" data-c="${c.id}" data-k="${k}" title="${l[k + 'M'] ? 'Valor digitado (clique para mudar ou voltar ao automático)' : 'Automático (clique para mudar)'}">${l[k] ? fMoeda(l[k]) : '—'}</td>`;
+  tela(`<div class="cabeca"><div><h1>Fechamento</h1><p>Mês trabalhado: <b>${ymNomeE(ymT)}</b> · pagamento em <b>${ymNomeE(ymPg)}</b>${fech ? ' · <span class="selo s-ok">mês fechado</span>' : ''}</p></div>
+    <div class="acoes"><a class="btn" href="#/fechamento/${Regras.addM(ymT, -1)}">← ${MESES[+Regras.addM(ymT, -1).slice(5) - 1]}</a><a class="btn" href="#/fechamento/${Regras.addM(ymT, 1)}">${MESES[+Regras.addM(ymT, 1).slice(5) - 1]} →</a>
+    <button class="btn" id="f-regras">Regras</button><button class="btn ${fech ? '' : 'principal'}" id="f-fecha">${fech ? 'Reabrir mês' : 'Fechar mês'}</button><button class="btn" onclick="print()">Imprimir</button></div></div>
+  <div class="grade g4" style="margin-bottom:14px"><div class="kpi"><b>${fMoeda(T.clt)}</b><span>CLT (${L.length} pessoas)</span></div><div class="kpi"><b>${fMoeda(T.mu)}</b><span>avulsos, PJ e multi (${A.length})</span></div>
+    <div class="kpi"><b>${fMoeda(T.tot)}</b><span>total a pagar em ${MESES[+ymPg.slice(5) - 1]}</span></div><div class="kpi"><b>${L.filter(c => E.linha(c, ymT).pago).length}/${L.length}</b><span>CLT marcados como pagos</span></div></div>
+  <div class="cartao"><h3>Colaboradores CLT</h3><div class="rolagem"><table class="tab fech"><thead><tr><th>Colaborador</th>${E.KS.map(k => `<th class="num">${KN[k]}</th>`).join('')}<th class="num">Total</th><th>Observações</th><th>Pago</th></tr></thead><tbody>
+  ${L.map(c => { const l = E.linha(c, ymT); return `<tr><td><a href="#/colaborador/${c.id}">${esc(nomeBonito(c.nome))}</a><small class="d">${esc(c.funcao || '')}</small></td>${E.KS.map(k => cel(c, l, k)).join('')}
+    <td class="num"><b>${fMoeda(l.total)}</b></td><td class="obs" data-obs="${c.id}">${esc(l.a.obsAuto)}${l.obs ? `<div class="obs-m">✎ ${esc(l.obs)}</div>` : ''}</td>
+    <td><input type="checkbox" data-pago="${c.id}" ${l.pago ? 'checked' : ''} ${fech ? '' : ''} style="width:auto" aria-label="Pago"></td></tr>`; }).join('')}
+  </tbody><tfoot><tr><th>Total</th>${E.KS.map(k => `<th class="num">${fMoeda(T.cat[k])}</th>`).join('')}<th class="num">${fMoeda(T.clt)}</th><th colspan="2"></th></tr></tfoot></table></div>
+  <p class="dica">Valores em <b>negrito com fundo</b> foram digitados à mão; os outros são calculados pela escala e pelos apontamentos. Clique num valor para mudar.</p></div>
+  <div class="cartao" style="margin-top:14px"><h3>Avulsos, PJ e equipe multi</h3><div class="rolagem"><table class="tab"><thead><tr><th>Nome</th><th>Regra</th><th class="num">Dias</th><th class="num">Horas</th><th class="num">Valor</th><th>Obs.</th></tr></thead><tbody>
+  ${A.map(c => { const l = E.linhaAv(c, ymT); return `<tr class="click" data-av="${c.id}"><td>${esc(nomeBonito(c.nome))}<small class="d">${esc(c.tipo)}${c.cobre_setor ? ' · folguista ' + esc(c.cobre_setor) : ''}</small></td><td>${c.regra_pagamento ? `${fMoeda(c.valor_regra)} por ${c.regra_pagamento}` : '—'}</td>
+    <td class="num">${l.dias ?? ''}</td><td class="num">${l.horas ?? ''}</td><td class="num ${l.man ? 'man' : ''}">${fMoeda(l.valor)}</td><td>${esc(l.obs)}</td></tr>`; }).join('') || '<tr><td colspan="6" class="vazio">Ninguém.</td></tr>'}
+  </tbody></table></div></div>`);
+  $$('td.v').forEach(td => td.onclick = () => fech ? aviso('Mês fechado. Reabra para mudar.', true) : dlgValor(C(td.dataset.c), ymT, td.dataset.k));
+  $$('td[data-obs]').forEach(td => td.onclick = () => fech ? aviso('Mês fechado. Reabra para mudar.', true) : dlgObs(C(td.dataset.obs), ymT));
+  $$('[data-pago]').forEach(i => i.onchange = async () => { try { await gravaChave('fech', { mes: ymPg + '-01', colaborador_id: i.dataset.pago }, { pago: i.checked, pago_em: i.checked ? hojeISO() : null }); _E = null; aviso(i.checked ? 'Marcado como pago.' : 'Desmarcado.'); } catch (e) { erroBanco(e); } });
+  $$('tr[data-av]').forEach(tr => tr.onclick = () => fech ? aviso('Mês fechado. Reabra para mudar.', true) : dlgAvulso(C(tr.dataset.av), ymT));
+  $('#f-fecha').onclick = async () => { if (!confirm(fech ? 'Reabrir o mês para mudanças?' : `Fechar o pagamento de ${ymNomeE(ymPg)}? Os valores ficam guardados como estão.`)) return;
+    try {
+      if (!fech) for (const c of L) { const l = E.linha(c, ymT); const d = {}; E.KS.forEach(k => d[E.CAMPOS[k]] = l[k]); d.obs = l.obs || null; await gravaChave('fech', { mes: ymPg + '-01', colaborador_id: c.id }, d); }
+      if (!fech) for (const c of A) { const l = E.linhaAv(c, ymT); await gravaChave('multi', { mes: ymPg + '-01', colaborador_id: c.id }, { dias: l.dias === '' ? null : +l.dias, horas: l.horas === '' ? null : +l.horas, valor: l.valor, obs: l.obs || null }); }
+      await gravaChave('fechMeses', { mes: ymPg + '-01' }, { fechado: !fech }); aviso(fech ? 'Mês reaberto.' : 'Mês fechado.'); rota();
+    } catch (e) { erroBanco(e); } };
+  $('#f-regras').onclick = dlgRegras;
+}
+function dlgValor(c, ymT, k) {
+  const E = EQ(), l = E.linha(c, ymT), a = l.a, ymPg = Regras.addM(ymT, 1);
+  const expl = { vt: a.vtTxt, desc: `${a.s.fD} falta(s) que descontam × vale do dia`, adic: `${a.s.E} plantão(ões) extra(s) × vale do dia${+c.adicional_fixo ? ' + ' + fMoeda(c.adicional_fixo) + ' fixo' : ''}`, cesta: 'perde a cesta com 2 faltas sem atestado ou no 1º mês', sal: 'digitado a partir da folha', bonus: 'perde o bônus com qualquer falta ou no 1º mês' }[k];
+  abreDialogo(`<h2>${KN[k]} · ${esc(nomeBonito(c.nome))}</h2><p class="dica" style="margin-top:-6px">Automático: <b>${fMoeda(a[k])}</b> — ${esc(expl)}</p>
+    <div class="form">${campo('Valor (R$)', 'v', l[k + 'M'] ? l[k] : '', { tipo: 'number', cls: 'c3', extra: `step="0.01" placeholder="${a[k]}"` })}</div>
+    <p class="dica">Deixe em branco para usar o automático.</p>
+    <div class="rodape-form"><button class="btn" data-fechar>Cancelar</button><button class="btn principal" type="submit">Salvar</button></div>`, async f => {
+    await gravaChave('fech', { mes: ymPg + '-01', colaborador_id: c.id }, { [E.CAMPOS[k]]: f.v == null ? null : +f.v }); aviso('Valor salvo.'); rota();
+  });
+}
+function dlgObs(c, ymT) {
+  const E = EQ(), l = E.linha(c, ymT), ymPg = Regras.addM(ymT, 1);
+  abreDialogo(`<h2>Observação · ${esc(nomeBonito(c.nome))}</h2><p class="dica">Automático: ${esc(l.a.obsAuto || '—')}</p>
+    <div class="form">${campo('Sua observação', 'obs', l.obs, { tipo: 'area', cls: 'c6' })}</div>
+    <div class="rodape-form"><button class="btn" data-fechar>Cancelar</button><button class="btn principal" type="submit">Salvar</button></div>`, async f => {
+    await gravaChave('fech', { mes: ymPg + '-01', colaborador_id: c.id }, { obs: f.obs }); aviso('Observação salva.'); rota();
+  });
+}
+function dlgAvulso(c, ymT) {
+  const E = EQ(), l = E.linhaAv(c, ymT), ymPg = Regras.addM(ymT, 1);
+  abreDialogo(`<h2>${esc(nomeBonito(c.nome))}</h2><p class="dica" style="margin-top:-6px">${c.regra_pagamento ? `Regra: ${fMoeda(c.valor_regra)} por ${c.regra_pagamento}. Automático: ${fMoeda(l.auto)}.` : 'Sem regra de pagamento cadastrada.'}</p>
+    <div class="form">${campo('Dias', 'dias', l.dias, { tipo: 'number', cls: 'c2', extra: 'step="0.5"' })}${campo('Horas', 'horas', l.horas, { tipo: 'number', cls: 'c2', extra: 'step="0.25"' })}
+    ${campo('Valor (vazio = automático)', 'valor', l.man ? l.valor : '', { tipo: 'number', cls: 'c2', extra: 'step="0.01"' })}${campo('Observação', 'obs', l.obs, { cls: 'c6' })}</div>
+    <div class="rodape-form"><button class="btn" data-fechar>Cancelar</button><button class="btn principal" type="submit">Salvar</button></div>`, async f => {
+    await gravaChave('multi', { mes: ymPg + '-01', colaborador_id: c.id }, { dias: f.dias == null ? null : +f.dias, horas: f.horas == null ? null : +f.horas, valor: f.valor == null ? null : +f.valor, obs: f.obs });
+    aviso('Salvo.'); rota();
+  });
+}
+function dlgRegras() {
+  const R = EQ().R;
+  abreDialogo(`<h2>Regras do fechamento</h2><div class="form">
+    ${campo('Vale-transporte por dia (R$)', 'vtDia', R.vtDia, { tipo: 'number', cls: 'c3', extra: 'step="0.01"' })}${campo('Cesta básica (R$)', 'cesta', R.cesta, { tipo: 'number', cls: 'c3', extra: 'step="0.01"' })}
+    ${campo('Bônus assiduidade (R$)', 'bonus', R.bonus, { tipo: 'number', cls: 'c3', extra: 'step="0.01"' })}${campo('Horas de um plantão extra', 'hPl', R.hPl, { tipo: 'number', cls: 'c3', extra: 'step="0.5"' })}</div>
+    <p class="dica">Valem para todos os meses que ainda não foram fechados.</p>
+    <div class="rodape-form"><button class="btn" data-fechar>Cancelar</button><button class="btn principal" type="submit">Salvar</button></div>`, async f => {
+    const v = { ...(S.param.find(p => p.chave === 'regras_pagamento')?.valor || {}) }; ['vtDia', 'cesta', 'bonus', 'hPl'].forEach(k => { if (f[k] != null) v[k] = +f[k]; });
+    await gravaChave('param', { chave: 'regras_pagamento' }, { valor: v }); aviso('Regras salvas.'); rota();
+  });
+}
+
+// ---------- EQUIPE ----------
+let eqFiltro = { ativo: true, busca: '' };
+function vEquipe() {
+  const E = EQ(), ym = ymHoje(), d = +hojeISO().slice(8);
+  const L = S.colab.filter(c => (eqFiltro.ativo ? c.ativo : !c.ativo) && (!eqFiltro.busca || c.nome.toLowerCase().includes(eqFiltro.busca.toLowerCase())));
+  const grupos = {}; L.forEach(c => { const g = c.tipo === 'CLT' ? (c.setor_id || 'Sem setor') : (c.cobre_setor ? c.cobre_setor : 'Avulsos, PJ e multi'); (grupos[g] = grupos[g] || []).push(c); });
+  const ordemG = [...setoresLista(), 'Gestão', 'Avulsos, PJ e multi', 'Sem setor'];
+  tela(`<div class="cabeca"><div><h1>Equipe</h1><p>${S.colab.filter(c => c.ativo).length} ativos · ${S.colab.filter(c => !c.ativo).length} desligados</p></div>
+    <div class="acoes"><button class="btn principal" id="c-novo">+ Novo colaborador</button></div></div>
+  <div class="filtros"><input type="search" id="c-busca" placeholder="Buscar por nome" value="${esc(eqFiltro.busca)}" aria-label="Buscar"><div class="chips"><button class="chip ${eqFiltro.ativo ? 'on' : ''}" data-a="1">Ativos</button><button class="chip ${!eqFiltro.ativo ? 'on' : ''}" data-a="0">Desligados</button></div></div>
+  ${Object.keys(grupos).sort((a, b) => (ordemG.indexOf(a) + 99) % 99 - (ordemG.indexOf(b) + 99) % 99 || a.localeCompare(b)).map(g => `<h2 style="margin:18px 0 10px">${esc(g)} <small style="color:var(--soft);font-weight:400">(${grupos[g].length})</small></h2>
+    <div class="hcards">${grupos[g].sort(E.ordem).map(c => { const hoje = E.plano(c, ym, d);
+      return `<a class="hcard" href="#/colaborador/${c.id}" style="border-left-color:${Regras.trabalha(hoje) ? 'var(--ok)' : 'var(--line)'}"><span class="av">${esc(iniciais(c.nome))}</span><div><div class="nome">${esc(nomeBonito(c.nome))}</div>
+      <small>${esc(c.funcao || c.tipo)}${c.tipo !== 'CLT' ? ' · ' + esc(c.tipo) : ''}</small><small>${c.padrao ? esc(padraoTxt(c.padrao)) + (E.turnoMes(c, ym) ? ' · ' + esc(E.turnoMes(c, ym)) : '') : c.regra_pagamento ? fMoeda(c.valor_regra) + ' por ' + c.regra_pagamento : ''}${Regras.trabalha(hoje) ? ' · <b style="color:var(--ok)">trabalha hoje</b>' : ''}</small></div></a>`; }).join('')}</div>`).join('') || '<p class="vazio">Ninguém encontrado.</p>'}`);
+  $('#c-busca').oninput = e => { eqFiltro.busca = e.target.value; const p = e.target.selectionStart; rota(); const i = $('#c-busca'); i.focus(); i.setSelectionRange(p, p); };
+  $$('[data-a]').forEach(b => b.onclick = () => { eqFiltro.ativo = b.dataset.a === '1'; rota(); });
+  $('#c-novo').onclick = () => dlgColab(null);
+}
+function vColaborador(id) {
+  const c = C(id); if (!c) { tela('<div class="cartao">Colaborador não encontrado. <a href="#/equipe">Voltar</a></div>'); return; }
+  const E = EQ(), ym = ymHoje(), s = E.stats(c, ym), hj = hojeISO();
+  const prox = Array.from({ length: 21 }, (_, i) => { const t = new Date(Date.UTC(+hj.slice(0, 4), +hj.slice(5, 7) - 1, +hj.slice(8) + i)); const y = t.toISOString().slice(0, 7), d = t.getUTCDate(); return { y, d, k: E.plano(c, y, d), w: t.getUTCDay() }; });
+  const aps = S.apont.filter(a => a.colaborador_id === c.id).sort((a, b) => b.data.localeCompare(a.data)).slice(0, 12);
+  tela(`<p style="margin:0 0 10px"><a href="#/equipe">← Equipe</a></p>
+  <div class="ficha-topo"><span class="av grande">${esc(iniciais(c.nome))}</span><div class="info"><h1>${esc(nomeBonito(c.nome))}</h1>
+    <div class="linha"><span class="selo s-cinza">${esc(c.tipo)}</span>${c.ativo ? '' : '<span class="selo s-atr">Desligado</span>'}<span>${esc(c.funcao || '')}</span>${c.setor_id ? `<span>· ${esc(c.setor_id)}</span>` : ''}${c.admissao ? `<span>· desde ${fData(c.admissao)}</span>` : ''}</div></div>
+    <div class="acoes"><button class="btn principal" id="c-edita">Editar cadastro</button></div></div>
+  <div class="grade g2">
+    <div class="cartao"><h3>Próximos 21 dias</h3><div class="mini-esc">${prox.map(p => `<span class="${SIG[p.k]?.[1] || ''}" title="${SIG[p.k]?.[0] || 'não trabalha'}"><small>${DSEM[p.w].slice(0, 3)}</small>${p.d}<b>${p.k === 'Pp' ? 'P' : (p.k || '·')}</b></span>`).join('')}</div>
+      <p class="dica">${esc(padraoTxt(c.padrao))}${E.turnoMes(c, ym) ? ' · turno ' + esc(E.turnoMes(c, ym)) : ''} · <a href="#/escala/${ym}/${encodeURIComponent(c.setor_id || c.cobre_setor || '')}">abrir escala</a></p></div>
+    <div class="cartao"><h3>${ymNomeE(ym)} até agora</h3><div class="dados">${[['Plantões', s.P], ['Extras', s.E], ['Faltas c/ atestado', s.FJ], ['Faltas s/ atestado', s.FI], ['Atrasos', s.AT], ['Abandonos', s.AB], ['Férias (dias)', s.FE], ['Afastamento (dias)', s.AF]].map(([t, v]) => `<div><span>${t}</span><b>${v}</b></div>`).join('')}</div></div>
+    <div class="cartao"><h3>Cadastro</h3><div class="dados">${[['CPF', c.cpf], ['RG', c.rg], ['Nascimento', fData(c.nascimento)], ['Telefone', c.telefone], ['Pix', c.pix], ['Endereço', c.endereco], ['VT por dia', c.sem_vt ? 'não recebe' : fMoeda(c.vt_dia || EQ().R.vtDia)], ['Adicional fixo', +c.adicional_fixo ? fMoeda(c.adicional_fixo) : null], ['Pagamento', c.regra_pagamento ? fMoeda(c.valor_regra) + ' por ' + c.regra_pagamento : null], ['Observações', c.obs]].map(([t, v]) => item(t, v)).join('')}</div></div>
+    <div class="cartao"><h3>Últimos apontamentos</h3><ul class="lista">${aps.map(a => `<li><span class="selo ${SIG[a.tipo][1]}">${SIG[a.tipo][0]}</span> ${fData(a.data)}<span class="dir">${esc(a.motivo || '')}</span></li>`).join('') || '<li class="vazio">Nenhum.</li>'}</ul></div>
+  </div>`);
+  $('#c-edita').onclick = () => dlgColab(c);
+}
+function dlgColab(c) {
+  const v = c || { tipo: 'CLT', ativo: true }, PADS = [['', 'Sem padrão fixo'], ['10', '12x36 (um dia sim, um dia não)'], ['1111100', '5x2 (segunda a sexta)'], ['outro', 'Outro (avançado)']];
+  const padSel = !v.padrao ? '' : ['10', '1111100'].includes(v.padrao) ? v.padrao : 'outro';
+  abreDialogo(`<h2>${c ? 'Editar cadastro' : 'Novo colaborador'}</h2><div class="form">
+    ${campo('Nome completo', 'nome', v.nome, { cls: 'c4', obrig: true })}${campo('Vínculo', 'tipo', v.tipo, { cls: 'c2', opcoes: ['CLT', 'PJ', 'Avulso', 'Multi'] })}
+    ${campo('Função', 'funcao', v.funcao, { cls: 'c3', opcoes: ['', ...Regras.ORD, 'Fisioterapeuta', 'Nutricionista', 'Psicóloga', 'Terapeuta ocupacional', 'Outra'].filter((x, i, a) => a.indexOf(x) === i).concat(v.funcao && !Regras.ORD.includes(v.funcao) ? [v.funcao] : []) })}
+    ${campo('Setor', 'setor_id', v.setor_id, { cls: 'c3', opcoes: [['', '—'], ...S.setores.map(s => s.id)] })}
+    ${campo('Padrão de escala', 'pad_sel', padSel, { cls: 'c3', opcoes: PADS })}${campo('Contando a partir de', 'padrao_ref', v.padrao_ref || hojeISO(), { tipo: 'date', cls: 'c3' })}
+    <div class="c6 so-outro">${campo('Padrão (1 = trabalha, 0 = folga, um por dia)', 'padrao_txt', padSel === 'outro' ? v.padrao : '', { cls: 'c6', extra: 'placeholder="11110011101110"' })}</div>
+    ${campo('Turno', 'turno', v.turno, { cls: 'c3', extra: 'placeholder="7h–19h"' })}${campo('Cobre folgas do setor (folguista)', 'cobre_setor', v.cobre_setor, { cls: 'c3', opcoes: [['', 'Não'], ...S.setores.map(s => s.id)] })}
+    ${campo('Admissão', 'admissao', v.admissao, { tipo: 'date', cls: 'c2' })}${campo('CPF', 'cpf', v.cpf, { cls: 'c2' })}${campo('RG', 'rg', v.rg, { cls: 'c2' })}
+    ${campo('Nascimento', 'nascimento', v.nascimento, { tipo: 'date', cls: 'c2' })}${campo('Telefone', 'telefone', v.telefone, { cls: 'c2' })}${campo('Pix', 'pix', v.pix, { cls: 'c2' })}
+    ${campo('Endereço', 'endereco', v.endereco, { cls: 'c6' })}
+    ${campo('VT por dia (vazio = padrão)', 'vt_dia', v.vt_dia, { tipo: 'number', cls: 'c2', extra: 'step="0.01"' })}${campo('Adicional fixo (R$)', 'adicional_fixo', v.adicional_fixo, { tipo: 'number', cls: 'c2', extra: 'step="0.01"' })}
+    <div class="c2"><label>&nbsp;</label><label><input type="checkbox" name="sem_vt" ${v.sem_vt ? 'checked' : ''} style="width:auto"> Não recebe VT</label></div>
+    ${campo('Pagamento (avulso/PJ)', 'regra_pagamento', v.regra_pagamento, { cls: 'c3', opcoes: [['', '—'], ['hora', 'por hora'], ['dia', 'por dia'], ['mes', 'por mês']] })}${campo('Valor da regra (R$)', 'valor_regra', v.valor_regra, { tipo: 'number', cls: 'c3', extra: 'step="0.01"' })}
+    <div class="c3"><label><input type="checkbox" name="folga_feriado" ${v.folga_feriado ? 'checked' : ''} style="width:auto"> Folga nos feriados</label></div>
+    <div class="c3"><label><input type="checkbox" name="ativo" ${v.ativo ? 'checked' : ''} style="width:auto"> Ativo</label></div>
+    ${campo('Desligado em', 'demissao', v.demissao, { tipo: 'date', cls: 'c3' })}
+    ${campo('Observações', 'obs', v.obs, { tipo: 'area', cls: 'c6' })}</div>
+    <div class="rodape-form"><button class="btn" data-fechar>Cancelar</button><button class="btn principal" type="submit">Salvar</button></div>`, async f => {
+    let padrao = f.pad_sel === 'outro' ? (f.padrao_txt || '').replace(/[^01]/g, '') : (f.pad_sel || '');
+    if (f.pad_sel === 'outro' && !padrao) { aviso('Digite o padrão com 1 e 0.', true); return false; }
+    let ref = f.padrao_ref;
+    if (padrao === '1111100' && ref) { const t = new Date(ref + 'T12:00:00'); t.setDate(t.getDate() - ((t.getDay() + 6) % 7)); ref = t.toISOString().slice(0, 10); }
+    const { pad_sel, padrao_txt, ...d } = f;
+    Object.assign(d, { nome: d.nome.toUpperCase(), padrao: padrao || null, padrao_ref: padrao ? ref : null, vt_dia: d.vt_dia == null ? null : +d.vt_dia, adicional_fixo: d.adicional_fixo == null ? 0 : +d.adicional_fixo, valor_regra: d.valor_regra == null ? null : +d.valor_regra });
+    if (!d.ativo && !d.demissao) d.demissao = hojeISO();
+    if (d.ativo) d.demissao = null;
+    if (c) await grava('colab', 'update', d, { id: c.id }); else { const [n] = await grava('colab', 'insert', d); location.hash = `#/colaborador/${n.id}`; }
+    aviso('Cadastro salvo.'); rota();
+  });
+  const f2 = $('#dlg-form'); const m = () => { $('.so-outro', f2).style.display = $('#f_pad_sel', f2).value === 'outro' ? '' : 'none'; }; $('#f_pad_sel', f2).onchange = m; m();
+}
+
+// ---------- equipe no Início ----------
+function cartaoEquipeHoje() {
+  const E = EQ(), ym = ymHoje(), d = +hojeISO().slice(8);
+  const L = S.colab.filter(c => c.ativo && Regras.trabalha(E.plano(c, ym, d)));
+  const porSetor = {}; L.forEach(c => { const s = c.cobre_setor || c.setor_id || 'Outros'; (porSetor[s] = porSetor[s] || []).push(c); });
+  const aps = S.apont.filter(a => a.data === hojeISO());
+  return `<div class="cartao"><h3>Equipe hoje</h3>${Object.keys(porSetor).length ? `<ul class="lista">${Object.entries(porSetor).map(([s, cs]) => `<li><b style="min-width:110px">${esc(s)}</b><span>${cs.map(c => esc(nome1(c)) + (E.turnoDia(c, ym, d) ? ` <small style="color:var(--soft)">${esc(E.turnoDia(c, ym, d))}</small>` : '')).join(', ')}</span></li>`).join('')}</ul>` : '<p class="vazio">Ninguém escalado hoje.</p>'}
+    ${aps.length ? `<p class="dica">⚑ Hoje: ${aps.map(a => `${esc(nome1(C(a.colaborador_id)))} – ${SIG[a.tipo][0]}`).join('; ')}</p>` : ''}<p style="margin:8px 0 0"><a href="#/escala/${ym}">Abrir escala →</a></p></div>`;
+}
