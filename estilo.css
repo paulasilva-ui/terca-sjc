@@ -252,3 +252,15 @@ details summary{cursor:pointer;color:var(--ol);font-weight:600;margin-bottom:10p
 .pl .mk-leg{margin-left:auto;width:7px;height:7px}
 @media(max-width:900px){.cal{grid-template-columns:repeat(7,minmax(110px,1fr));overflow-x:auto}}
 @media print{.seg-modo{display:none}.cal{gap:3px;padding:0;border:none}.cd{min-height:70px;padding:3px}.pl{font-size:9.5px}.cw{padding:2px 0}}
+
+/* IMPRESSÃO DA ESCALA – calendário sozinho na 1ª folha, resumo na 2ª */
+.so-print,.so-print-i{display:none}
+body.imp-esc .cd{min-height:70px;padding:3px}body.imp-esc .pl{font-size:9.5px}body.imp-esc .cw{padding:2px 0}body.imp-esc .cal{gap:3px;padding:0;border:none}
+@media print{
+  body.imp-esc .cabeca p,body.imp-esc .cabeca .acoes,body.imp-esc .filtros,body.imp-esc .esc-topo,body.imp-esc .seg-modo{display:none!important}
+  body.imp-esc .cabeca{margin:0 0 4px;padding:0}body.imp-esc .cabeca h1{font-size:15px;margin:0}
+  body.imp-esc .so-print-i{display:inline;font-weight:400;font-size:13px;color:#555}
+  body.imp-esc .so-print{display:block}
+  body.imp-esc .resumo-esc{break-before:page;margin-top:0!important}
+  body.imp-esc .cd{break-inside:avoid}
+}

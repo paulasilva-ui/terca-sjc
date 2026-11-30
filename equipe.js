@@ -175,18 +175,19 @@ function vEscalaCal(ym, setores) {
     return `<tr><td><a href="#/colaborador/${c.id}">${esc(curtoNm(c.nome))}</a><small class="d">${esc(padraoTxt(c.padrao))}</small></td><td>${E.turnoMes(c, ym) ? `<i class="ch" style="background:${corTurno(E.turnoMes(c, ym))}">${esc(E.turnoMes(c, ym))}</i>` : '—'}</td><td class="num">${tr || '—'}</td><td class="num">${c.padrao ? fo : '—'}</td><td class="num">${c.padrao ? dom : '—'}</td><td class="num">${ft || '—'}</td><td class="num">${s.E || '—'}</td><td class="num">${s.dF.length || '—'}</td></tr>`; }).join('');
   const fer = S.feriados.filter(f => f.data.startsWith(ym)).sort((a, b) => a.data.localeCompare(b.data));
   const pend = S.trocas.filter(t => !t.compensada_por && !ehCompensacao(t) && (escSetor === 'Todos' || t.setor === escSetor || [C(t.sai_id)?.setor_id, C(t.entra_id)?.setor_id].includes(escSetor)));
-  tela(`<div class="cabeca"><div><h1>Escala do mês</h1><p><b>${ymNomeE(ym)}</b> · o planejado. Faltas e atrasos ficam em <a href="#/apontamentos/${ym}">Apontamentos</a>.</p></div>
+  tela(`<div class="cabeca"><div><h1>Escala do mês<span class="so-print-i"> · ${esc(escSetor)} · ${ymNomeE(ym)}</span></h1><p><b>${ymNomeE(ym)}</b> · o planejado. Faltas e atrasos ficam em <a href="#/apontamentos/${ym}">Apontamentos</a>.</p></div>
     <div class="acoes"><a class="btn" href="#/escala/${Regras.addM(ym, -1)}">← ${MESES[+Regras.addM(ym, -1).slice(5) - 1]}</a><a class="btn" href="#/escala/${Regras.addM(ym, 1)}">${MESES[+Regras.addM(ym, 1).slice(5) - 1]} →</a>
-    <button class="btn" id="e-fer">Feriados</button><button class="btn" onclick="print()">Imprimir</button></div></div>
+    <button class="btn" id="e-fer">Feriados</button><button class="btn" onclick="imprimeEsc()">Imprimir</button></div></div>
   ${modoEscHTML()}
   <div class="filtros"><div class="chips">${setores.map(x => `<a class="chip ${x === escSetor ? 'on' : ''}" href="#/escala/${ym}/${encodeURIComponent(x)}">${esc(x)}</a>`).join('')}</div>
     <label style="display:flex;gap:6px;align-items:center;margin:0;color:var(--ink)"><input type="checkbox" id="e-ap" ${escAp ? 'checked' : ''} style="width:auto"> Mostrar faltas e atrasos</label></div>
-  ${regra && escSetor !== 'Todos' ? `<p class="dica" style="margin:-4px 0 12px">📋 ${esc(regra)}</p>` : ''}
+  ${regra && escSetor !== 'Todos' ? `<p class="dica esc-topo" style="margin:-4px 0 12px">📋 ${esc(regra)}</p>` : ''}
   <div class="cal">${cal}</div>
-  <p class="dica">Clique no nome de alguém num dia para mudar a escala daquele dia (plantão, extra, folga, férias, troca…).</p>
-  ${pend.length ? `<div class="cartao" style="margin-top:14px"><h3>Trocas esperando compensação</h3><ul class="lista">${pend.map(t => `<li>⇄ <span><b>${fData(t.data)}</b>: ${esc(nome1(C(t.entra_id)))} trabalhou no lugar de ${esc(nome1(C(t.sai_id)))} — falta ${esc(nome1(C(t.sai_id)))} devolver um plantão.</span><button class="btn peq dir" data-comp="${t.id}">Compensar</button></li>`).join('')}</ul></div>` : ''}
-  <div class="cartao" style="margin-top:14px"><h3>Resumo do mês</h3><div class="rolagem"><table class="tab"><thead><tr><th>Colaborador</th><th>Turno</th><th class="num">Dias de trabalho</th><th class="num">Folgas</th><th class="num">Domingos de folga</th><th class="num">Feriados trab.</th><th class="num">Extras</th><th class="num">Faltas</th></tr></thead><tbody>${res}</tbody></table></div>
-    ${fer.length ? `<p class="dica"><b>Feriados no mês:</b> ${fer.map(f => fData(f.data).slice(0, 5) + ' – ' + esc(f.nome) + (f.tipo === 'PF' ? ' (ponto facultativo: dia normal de trabalho)' : '')).join(' · ')}</p>` : ''}</div>`);
+  <p class="dica esc-topo">Clique no nome de alguém num dia para mudar a escala daquele dia (plantão, extra, folga, férias, troca…).</p>
+  ${pend.length ? `<div class="cartao esc-topo" style="margin-top:14px"><h3>Trocas esperando compensação</h3><ul class="lista">${pend.map(t => `<li>⇄ <span><b>${fData(t.data)}</b>: ${esc(nome1(C(t.entra_id)))} trabalhou no lugar de ${esc(nome1(C(t.sai_id)))} — falta ${esc(nome1(C(t.sai_id)))} devolver um plantão.</span><button class="btn peq dir" data-comp="${t.id}">Compensar</button></li>`).join('')}</ul></div>` : ''}
+  <div class="cartao resumo-esc" style="margin-top:14px"><h3>Resumo do mês</h3><div class="rolagem"><table class="tab"><thead><tr><th>Colaborador</th><th>Turno</th><th class="num">Dias de trabalho</th><th class="num">Folgas</th><th class="num">Domingos de folga</th><th class="num">Feriados trab.</th><th class="num">Extras</th><th class="num">Faltas</th></tr></thead><tbody>${res}</tbody></table></div>
+    ${fer.length ? `<p class="dica"><b>Feriados no mês:</b> ${fer.map(f => fData(f.data).slice(0, 5) + ' – ' + esc(f.nome) + (f.tipo === 'PF' ? ' (ponto facultativo: dia normal de trabalho)' : '')).join(' · ')}</p>` : ''}
+    ${regra && escSetor !== 'Todos' ? `<p class="dica so-print">📋 ${esc(regra)}</p>` : ''}</div>`);
   $('#e-ap').onchange = e => { escAp = e.target.checked; rota(); };
   $('#e-fer').onclick = () => dlgFeriados(ym); ligaModoEsc();
   $$('.cal .pl[data-c]').forEach(el => el.onclick = () => dlgDia(C(el.dataset.c), ym, +el.dataset.d));
@@ -517,3 +518,20 @@ function vPainelEquipe() {
       ${aniv.map(c => `<li>🎂 <a href="#/colaborador/${c.id}">${esc(nomeBonito(c.nome))}</a><span class="dir">dia ${c.nascimento.slice(8)}</span></li>`).join('')}
       ${!dec.length && !pend.length && !aniv.length ? '<li class="vazio">Nada pendente.</li>' : ''}</ul></div></div>`);
 }
+
+
+// ---------- impressão da escala (calendário) ----------
+// 1ª folha: só o calendário, do tamanho que couber · 2ª folha: resumo do mês, feriados e a explicação da escala
+function prepImpEsc() {
+  const cal = document.querySelector('.cal'); if (!cal || !document.querySelector('.resumo-esc')) return false;
+  document.body.classList.add('imp-esc');
+  if (!document.getElementById('pg-esc')) { const st = document.createElement('style'); st.id = 'pg-esc'; st.textContent = '@page{size:A4 landscape;margin:8mm}'; document.head.appendChild(st); }
+  cal.style.zoom = ''; cal.style.width = '1060px';
+  const h = cal.scrollHeight, w = cal.scrollWidth; cal.style.width = '';
+  cal.style.zoom = Math.min(1, 680 / Math.max(h, 1), 1060 / Math.max(w, 1));
+  return true;
+}
+function fimImpEsc() { document.body.classList.remove('imp-esc'); const c = document.querySelector('.cal'); if (c) c.style.zoom = ''; const st = document.getElementById('pg-esc'); if (st) st.remove(); }
+function imprimeEsc() { prepImpEsc(); setTimeout(() => print(), 50); }
+addEventListener('beforeprint', () => { if (!document.body.classList.contains('imp-esc')) prepImpEsc(); });
+addEventListener('afterprint', fimImpEsc);
