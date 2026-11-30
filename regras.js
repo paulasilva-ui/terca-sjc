@@ -16,7 +16,7 @@
   const trabalha = k => k === 'P' || k === 'Pp' || k === 'E' || k === 'AT';
 
   function cria(base) {
-    const E = { R: Object.assign({ vtDia: 13, cesta: 0, bonus: 0, hPl: 12, intervalo: 1 }, base.R || {}) };
+    const E = { R: Object.assign({ vtDia: 13, cesta: 0, bonus: 0, hPl: 12, intervalo: 1, ferSemExtra: ['Limpeza e Lavanderia'] }, base.R || {}) };
     E.colab = base.colab || [];
     E.C = id => E.colab.find(c => c.id === id);
     E.esc = new Map(); (base.escala || []).forEach(r => E.esc.set(r.colaborador_id + '|' + r.data, r));
@@ -68,7 +68,10 @@
     const turnoDia = (c, ym, d) => row(c, ym, d)?.turno || (c.extras?.tSem && c.extras.tSem[diaSemana(ym, d)]) || turnoMes(c, ym);
     function durTurno(t) { const m = /^(\d{1,2})h(\d{0,2})\s*[–-]\s*(\d{1,2})h(\d{0,2})/.exec(t || ''); if (!m) return null; const a = (+m[1]) * 60 + (+m[2] || 0); let b = (+m[3]) * 60 + (+m[4] || 0); if (b <= a) b += 1440; return (b - a) / 60; }
     function horasTrab(t) { const b = durTurno(t); if (b == null) return null; const iv = E.R.intervalo ?? 1; return b > 6 ? Math.max(0, b - iv) : b; }
+    // horas de um plantão extra já descontado o almoço (plantão de 12h = 11h)
+    function hLiq(h) { h = +(h ?? E.R.hPl); const iv = E.R.intervalo ?? 1; return h > 6 ? Math.max(0, h - iv) : h; }
     function ferExtra(c, ym, d) {
+      if ((E.R.ferSemExtra || []).includes(c.setor_id)) return false;
       if (c.tipo !== 'CLT' || c.padrao === '10' || c.cobre_setor) return false;
       if (row(c, ym, d)?.extras?.fc) return false;
       const f = feriado(ym, d); return !!f && f.tipo !== 'PF';
@@ -78,7 +81,7 @@
       for (let d = 1; d <= diasMes(ym); d++) {
         const k = codigo(c, ym, d), xo = info(c, ym, d);
         if (k === 'Pp' || k === 'P') s.P++; else if (s[k] != null) s[k]++;
-        if (k === 'E') { const h = xo.h ?? E.R.hPl; s.hE += +h; s.dE.push(d); }
+        if (k === 'E') { const h = hLiq(xo.h); s.hE += h; s.dE.push(d); }
         else if ((k === 'P' || k === 'Pp' || k === 'AT') && ferExtra(c, ym, d)) { s.E++; s.hE += horasTrab(turnoDia(c, ym, d)) ?? E.R.hPl; s.dE.push(d); }
         if (APONT_DIA.includes(k)) s.dF.push([d, k]);
         if (['FJ', 'FI', 'AB'].includes(k)) { if (!xo.nb) s.fB++; if (!xo.nd) s.fD++; if (k !== 'FJ' && !xo.nb) s.fC++; }
@@ -142,7 +145,7 @@
       for (const c of listaAv(ymT)) mu += linhaAv(c, ymT).valor;
       return { clt: r2(clt), mu: r2(mu), tot: r2(clt + mu), cat };
     }
-    Object.assign(E, { durTurno, row, aps, apDia, feriado, previsto, plano, codigo, info, turnoMes, turnoDia, horasTrab, ferExtra, stats, novato, saiu, temPad, auto, linha, linhaAv, listaCLT, listaAv, totMes, ordem, CAMPOS, KS });
+    Object.assign(E, { durTurno, row, aps, apDia, feriado, previsto, plano, codigo, info, turnoMes, turnoDia, horasTrab, hLiq, ferExtra, stats, novato, saiu, temPad, auto, linha, linhaAv, listaCLT, listaAv, totMes, ordem, CAMPOS, KS });
     return E;
   }
   raiz.Regras = { cria, diasMes, addM, dataDe, diaSemana, r2, trabalha, ORD, PLANO, APONT_DIA, pad2 };

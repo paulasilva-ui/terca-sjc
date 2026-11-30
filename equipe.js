@@ -294,7 +294,7 @@ function vApontamentos(ymP) {
   </tbody></table></div><p class="dica">Clique numa linha para corrigir ou apagar.</p></div>
   <div class="cartao" style="margin-top:14px"><h3>Plantões extras marcados na escala (${extras.length})</h3>
     <p class="dica" style="margin-top:-6px">Vêm da escala. Se alguém não foi, registre "Não foi no extra".</p>
-    <ul class="lista">${extras.map(r => `<li><b>${fData(r.data).slice(0, 5)}</b> ${esc(nomeBonito(C(r.colaborador_id)?.nome))}<span class="dir">${fH(r.horas ?? E.R.hPl)}h${r.motivo ? ' · ' + esc(r.motivo) : ''}${r.no_lugar_de ? ' · no lugar de ' + esc(nome1(C(r.no_lugar_de))) : ''}</span></li>`).join('') || '<li class="vazio">Nenhum.</li>'}</ul></div>`);
+    <ul class="lista">${extras.map(r => `<li><b>${fData(r.data).slice(0, 5)}</b> ${esc(nomeBonito(C(r.colaborador_id)?.nome))}<span class="dir">${fH(r.horas ?? E.R.hPl)}h (conta ${fH(E.hLiq(r.horas))}h)${r.motivo ? ' · ' + esc(r.motivo) : ''}${r.no_lugar_de ? ' · no lugar de ' + esc(nome1(C(r.no_lugar_de))) : ''}</span></li>`).join('') || '<li class="vazio">Nenhum.</li>'}</ul></div>`);
   $('#a-p').onchange = e => { apFiltro.p = e.target.value; rota(); };
   $('#a-t').onchange = e => { apFiltro.t = e.target.value; rota(); };
   $('#a-novo').onclick = () => dlgApont(null, { data: ym === ymHoje() ? hojeISO() : ym + '-01' });
@@ -408,7 +408,7 @@ function dlgRegras() {
   abreDialogo(`<h2>Regras do fechamento</h2><div class="form">
     ${campo('Vale-transporte por dia (R$)', 'vtDia', R.vtDia, { tipo: 'number', cls: 'c3', extra: 'step="0.01"' })}${campo('Cesta básica (R$)', 'cesta', R.cesta, { tipo: 'number', cls: 'c3', extra: 'step="0.01"' })}
     ${campo('Bônus assiduidade (R$)', 'bonus', R.bonus, { tipo: 'number', cls: 'c3', extra: 'step="0.01"' })}${campo('Horas de um plantão extra', 'hPl', R.hPl, { tipo: 'number', cls: 'c3', extra: 'step="0.5"' })}</div>
-    <p class="dica">Valem para todos os meses que ainda não foram fechados.</p>
+    <p class="dica">Valem para todos os meses que ainda não foram fechados. Plantão extra conta as horas já sem 1h de almoço (12h = 11h). Feriado trabalhado pela Limpeza não vira extra — a contabilidade decide.</p>
     <div class="rodape-form"><button class="btn" data-fechar>Cancelar</button><button class="btn principal" type="submit">Salvar</button></div>`, async f => {
     const v = { ...(S.param.find(p => p.chave === 'regras_pagamento')?.valor || {}) }; ['vtDia', 'cesta', 'bonus', 'hPl'].forEach(k => { if (f[k] != null) v[k] = +f[k]; });
     await gravaChave('param', { chave: 'regras_pagamento' }, { valor: v }); aviso('Regras salvas.'); rota();
