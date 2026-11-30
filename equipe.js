@@ -345,7 +345,7 @@ function vFechamento(ymP) {
   const cel = (c, l, k) => `<td class="num v ${l[k + 'M'] ? 'man' : ''}" data-c="${c.id}" data-k="${k}" title="${l[k + 'M'] ? 'Valor digitado (clique para mudar ou voltar ao automático)' : 'Automático (clique para mudar)'}">${l[k] ? fMoeda(l[k]) : '—'}</td>`;
   tela(`<div class="cabeca"><div><h1>Fechamento</h1><p>Mês trabalhado: <b>${ymNomeE(ymT)}</b> · pagamento em <b>${ymNomeE(ymPg)}</b>${fech ? ' · <span class="selo s-ok">mês fechado</span>' : ''}</p></div>
     <div class="acoes"><a class="btn" href="#/fechamento/${Regras.addM(ymT, -1)}">← ${MESES[+Regras.addM(ymT, -1).slice(5) - 1]}</a><a class="btn" href="#/fechamento/${Regras.addM(ymT, 1)}">${MESES[+Regras.addM(ymT, 1).slice(5) - 1]} →</a>
-    <a class="btn" href="#/relatorios/${ymT}">📄 Relatórios e recibos</a><button class="btn" id="f-recs">🧾 Recibos dos pagos</button><button class="btn" id="f-regras">Regras</button><button class="btn ${fech ? '' : 'principal'}" id="f-fecha">${fech ? 'Reabrir mês' : 'Fechar mês'}</button><button class="btn" onclick="print()">Imprimir</button></div></div>
+    <a class="btn" href="#/relatorios/${ymT}">📄 Relatórios</a><button class="btn" id="f-regras">Regras</button><button class="btn ${fech ? '' : 'principal'}" id="f-fecha">${fech ? 'Reabrir mês' : 'Fechar mês'}</button><button class="btn" onclick="print()">Imprimir</button></div></div>
   <div class="grade g4" style="margin-bottom:14px"><div class="kpi"><b>${fMoeda(T.clt)}</b><span>CLT (${L.length} pessoas)</span></div><div class="kpi"><b>${fMoeda(T.mu)}</b><span>avulsos, PJ e multi (${A.length})</span></div>
     <div class="kpi"><b>${fMoeda(T.tot)}</b><span>total a pagar em ${MESES[+ymPg.slice(5) - 1]}</span></div><div class="kpi"><b>${L.filter(c => E.linha(c, ymT).pago).length}/${L.length}</b><span>CLT marcados como pagos</span></div></div>
   <div class="cartao"><h3>Colaboradores CLT</h3><div class="rolagem"><table class="tab fech"><thead><tr><th>Colaborador</th>${E.KS.map(k => `<th class="num">${KN[k]}</th>`).join('')}<th class="num">Total</th><th>Observações</th><th>Pago</th></tr></thead><tbody>
@@ -373,7 +373,6 @@ function vFechamento(ymP) {
       await gravaChave('fechMeses', { mes: ymPg + '-01' }, { fechado: !fech }); aviso(fech ? 'Mês reaberto.' : 'Mês fechado.'); rota();
     } catch (e) { erroBanco(e); } };
   $('#f-regras').onclick = dlgRegras;
-  $('#f-recs').onclick = () => { const ids = L.filter(c => E.linha(c, ymT).pago).map(c => c.id).concat(A.filter(c => E.linhaAv(c, ymT).pago).map(c => c.id)); ids.length ? abreRecibos(ids, ymT) : aviso('Ninguém marcado como pago neste mês.', true); };
 }
 function dlgValor(c, ymT, k) {
   const E = EQ(), l = E.linha(c, ymT), a = l.a, ymPg = Regras.addM(ymT, 1);

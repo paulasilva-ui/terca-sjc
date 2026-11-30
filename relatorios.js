@@ -135,9 +135,8 @@ function vRelEquipe(ymParam) {
   <div class="grade g2"><div class="cartao"><h3>Para o RH / contabilidade</h3><p class="dica" style="margin-top:-6px">Apontamentos de ${ymNomeE(ymT)}: horas extras, faltas, atestados, férias e afastamentos de cada funcionário.</p>
       <div class="acoes" style="margin:8px 0"><button class="btn principal" id="g-rh">Gerar PDF – Apontamentos do mês</button></div><div class="prev-rel">${rh}</div></div>
     <div class="cartao"><h3>Para a Dra. Rebeca</h3><p class="dica" style="margin-top:-6px">Pagamento de ${ymNomeE(ymP)} (referente a ${ymNomeE(ymT)}), com PIX, detalhamento e totais.</p>
-      <div class="acoes" style="margin:8px 0"><button class="btn principal" id="g-dr">Gerar PDF – Pagamento do mês</button><button class="btn" id="g-csv">Baixar para Excel</button><button class="btn" id="g-rec" title="Um recibo por pessoa marcada como paga no fechamento">🧾 Recibos dos pagos (${pagos.length})</button></div><div class="prev-rel">${dr}</div></div></div>`);
+      <div class="acoes" style="margin:8px 0"><button class="btn principal" id="g-dr">Gerar PDF – Pagamento do mês</button><button class="btn" id="g-csv">Baixar para Excel</button></div><div class="prev-rel">${dr}</div></div></div>`);
   $('#g-rh').onclick = () => { const [t, b] = docRH(ymT); abreJanela(t, b, RCSS, true); };
   $('#g-dr').onclick = () => { const [t, b] = docDra(ymT); abreJanela(t, b, RCSS); };
   $('#g-csv').onclick = () => csvEquipe(ymT);
-  $('#g-rec').onclick = () => pagos.length ? abreRecibos(pagos, ymT) : aviso('Nenhum colaborador marcado como pago neste mês. Marque na tela de Fechamento.', true);
 }
