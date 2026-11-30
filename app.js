@@ -490,16 +490,37 @@ function abaQuarto(h) {
 }
 function mudaLeito(h, leitoPre) {
   const atual = leitoDe(h.id), vagos = leitosVagos();
-  if (!vagos.length) { aviso('Não há leito vago. Cadastre um leito no mapa primeiro.', true); return; }
+  // ocupados por outro hóspede: só dá para trocar se este hóspede já tem leito (o outro vai para o leito dele)
+  const ocupados = atual ? S.leitos.filter(l => l.ativo && l.id !== atual && quemNoLeito(l.id)) : [];
+  if (!vagos.length && !ocupados.length) { aviso('Não há leito vago. Cadastre um leito no mapa primeiro.', true); return; }
+  const opcoes = [['', 'Escolha…'],
+    ...vagos.map(l => [l.id, 'Leito ' + l.id + ' · vago']),
+    ...ocupados.map(l => [l.id, 'Leito ' + l.id + ' · trocar com ' + nomeBonito(quemNoLeito(l.id).nome)])];
   abreDialogo(`<h2>${atual ? 'Mudar de quarto' : 'Escolher leito'} · ${esc(nomeBonito(h.nome))}</h2><div class="form">
-    ${campo('Novo leito', 'leito', leitoPre || '', { cls: 'c3', obrig: true, opcoes: [['', 'Escolha…'], ...vagos.map(l => [l.id, 'Leito ' + l.id])] })}
-    ${campo('A partir de', 'data', hojeISO(), { tipo: 'date', cls: 'c3', obrig: true })}${campo('Motivo (opcional)', 'obs', '', { cls: 'c6' })}</div>
-    ${atual ? `<p class="dica">Sai do leito ${esc(atual)}. O histórico fica guardado.</p>` : ''}
+    ${campo('Novo leito', 'leito', leitoPre || '', { cls: 'c6', obrig: true, opcoes })}
+    ${campo('A partir de', 'data', hojeISO(), { tipo: 'date', cls: 'c3', obrig: true })}${campo('Motivo (opcional)', 'obs', '', { cls: 'c3' })}</div>
+    <p class="dica" id="ml-dica">${atual ? `Sai do leito ${esc(atual)}. O histórico fica guardado.` : ''}${atual ? ' Para trocar com outro hóspede, escolha o leito dele: os dois trocam de lugar.' : ''}</p>
     <div class="rodape-form"><button class="btn" data-fechar>Cancelar</button><button class="btn principal" type="submit">Confirmar</button></div>`, async f => {
-    const o = ocupAtual(h.id); if (o) await grava('ocup', 'update', { ate: f.data }, { id: o.id });
+    const outro = quemNoLeito(f.leito);
+    const o = ocupAtual(h.id);
+    if (outro && outro.id !== h.id) {
+      if (!o) { aviso('Este hóspede não tem leito para trocar. Escolha um leito vago.', true); return false; }
+      const o2 = ocupAtual(outro.id), motivo = f.obs || ('Troca de leito com ' + nomeBonito(h.nome));
+      // fecha as duas ocupações antes de abrir as novas (cada leito só pode ter um hóspede ao mesmo tempo)
+      await grava('ocup', 'update', { ate: f.data }, { id: o.id });
+      await grava('ocup', 'update', { ate: f.data }, { id: o2.id });
+      await grava('ocup', 'insert', { hospede_id: h.id, leito_id: f.leito, desde: f.data, obs: f.obs || ('Troca de leito com ' + nomeBonito(outro.nome)) });
+      await grava('ocup', 'insert', { hospede_id: outro.id, leito_id: o.leito_id, desde: f.data, obs: motivo });
+      aviso(`Troca feita: ${nomeBonito(h.nome)} no leito ${f.leito} e ${nomeBonito(outro.nome)} no leito ${o.leito_id}.`); rota(); return;
+    }
+    if (o) await grava('ocup', 'update', { ate: f.data }, { id: o.id });
     await grava('ocup', 'insert', { hospede_id: h.id, leito_id: f.leito, desde: f.data, obs: f.obs });
     aviso(`${nomeBonito(h.nome)} agora está no leito ${f.leito}.`); rota();
   });
+  const sel = $('#f_leito'), dica = $('#ml-dica');
+  if (sel && dica) sel.onchange = () => { const q = quemNoLeito(sel.value);
+    dica.innerHTML = q && atual ? `<b>Troca:</b> ${esc(nomeBonito(h.nome))} vai para o leito ${esc(sel.value)} e ${esc(nomeBonito(q.nome))} vem para o leito ${esc(atual)}. O histórico dos dois fica guardado.`
+      : (atual ? `Sai do leito ${esc(atual)}. O histórico fica guardado.` : ''); };
 }
 function registraSaida(h) {
   abreDialogo(`<h2>Registrar saída · ${esc(nomeBonito(h.nome))}</h2><div class="form">
