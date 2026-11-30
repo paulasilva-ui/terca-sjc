@@ -108,6 +108,7 @@
       const a = { vt, vtTxt, desc: -vd * s.fD, adic: vd * s.E + (+c.adicional_fixo || 0), cesta: (nv || s.fC >= 2) ? 0 : R.cesta, sal: 0, bonus: (faltas > 0 || nv) ? 0 : R.bonus };
       const ob = [];
       if (s.E) ob.push(s.E + (s.E > 1 ? ' plantões extras' : ' plantão extra'));
+      if (s.hX) ob.push(hhmm(s.hX).replace(':00', '') + 'h extras de ajuste (' + s.dX.map(x => x[2] || 'sem motivo').join('; ').slice(0, 60) + ')');
       if (s.FJ) ob.push(s.FJ + (s.FJ > 1 ? ' faltas justificadas' : ' falta justificada'));
       if (s.FI) ob.push(s.FI + (s.FI > 1 ? ' faltas injustificadas' : ' falta injustificada'));
       if (s.AB) ob.push(s.AB + ' abandono de plantão');

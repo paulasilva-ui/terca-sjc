@@ -290,7 +290,7 @@ function vApontamentos(ymP) {
   <div class="cartao"><div class="rolagem"><table class="tab"><thead><tr><th>Dia</th><th>Colaborador</th><th>O quê</th><th class="num">Horas</th><th>Motivo</th><th>Quem anotou</th><th>Escala do dia</th></tr></thead><tbody>
   ${L.map(a => { const c = C(a.colaborador_id), d = +a.data.slice(8), x = a.extras || {};
     return `<tr class="click" data-a="${a.id}"><td>${DSEM[Regras.diaSemana(ym, d)]} ${fData(a.data).slice(0, 5)}</td><td>${esc(nomeBonito(c?.nome))}</td><td><span class="selo ${SIG[a.tipo][1]}">${SIG[a.tipo][0]}</span>${x.nd ? ' <small>não desconta</small>' : ''}${x.nb ? ' <small>mantém bônus</small>' : ''}${x.dec ? ' <small>⚖ doutora decide</small>' : ''}</td>
-      <td class="num">${fH(a.horas)}</td><td>${esc(a.motivo || '')}</td><td>${esc(a.quem || '')}</td><td>${c ? (SIG[E.plano(c, ym, d)]?.[0] || 'não trabalharia') : ''}</td></tr>`; }).join('') || '<tr><td colspan="7" class="vazio">Nenhum apontamento neste mês.</td></tr>'}
+      <td class="num">${fH(a.horas)}</td><td>${esc(a.motivo || '')}</td><td>${esc(a.quem || '')}</td><td>${c && a.tipo !== 'HX' ? (SIG[E.plano(c, ym, d)]?.[0] || 'não trabalharia') : '—'}</td></tr>`; }).join('') || '<tr><td colspan="7" class="vazio">Nenhum apontamento neste mês.</td></tr>'}
   </tbody></table></div><p class="dica">Clique numa linha para corrigir ou apagar.</p></div>
   <div class="cartao" style="margin-top:14px"><h3>Plantões extras marcados na escala (${extras.length})</h3>
     <p class="dica" style="margin-top:-6px">Vêm da escala. Se alguém não foi, registre "Não foi no extra".</p>
