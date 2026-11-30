@@ -77,7 +77,7 @@
       const f = feriado(ym, d); return !!f && f.tipo !== 'PF';
     }
     function stats(c, ym) {
-      const s = { fB: 0, fD: 0, fC: 0, pend: [], hAT: 0, semH: 0, P: 0, E: 0, hE: 0, FJ: 0, FI: 0, AB: 0, AT: 0, FE: 0, AF: 0, dE: [], dF: [] };
+      const s = { fB: 0, fD: 0, fC: 0, pend: [], hAT: 0, semH: 0, P: 0, E: 0, hE: 0, hX: 0, dX: [], FJ: 0, FI: 0, AB: 0, AT: 0, FE: 0, AF: 0, dE: [], dF: [] };
       for (let d = 1; d <= diasMes(ym); d++) {
         const k = codigo(c, ym, d), xo = info(c, ym, d);
         if (k === 'Pp' || k === 'P') s.P++; else if (s[k] != null) s[k]++;
@@ -87,6 +87,8 @@
         if (['FJ', 'FI', 'AB'].includes(k)) { if (!xo.nb) s.fB++; if (!xo.nd) s.fD++; if (k !== 'FJ' && !xo.nb) s.fC++; }
         if (APONT_DIA.includes(k) && xo.dec) s.pend.push([d, k]);
         if (k === 'AT' || k === 'AB') { if (xo.h != null) { if (!xo.nd) s.hAT += +xo.h; } else s.semH++; }
+        // horas extras lançadas como ajuste (ex.: extra de outro mês, sem plantão na escala) — já em horas líquidas
+        for (const a of aps(c, ym, d)) if (a.tipo === 'HX' && a.horas != null) { s.hE += +a.horas; s.hX += +a.horas; s.dX.push([d, +a.horas, a.motivo || '']); }
       }
       return s;
     }

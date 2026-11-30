@@ -36,17 +36,18 @@ function docRH(ymT) {
       det.push([d, c.nome, au ? (E.horasTrab(E.turnoDia(c, ymT, d)) ?? E.R.hPl) : E.hLiq(x.h),
         au ? `🎌 Feriado (${f.nome}) · trabalhou no plantão da escala (${E.turnoDia(c, ymT, d)})` : [x.mot || '', lg && !(x.mot || '').toLowerCase().includes(nome1(lg).toLowerCase()) ? 'no lugar de ' + nome1(lg) : '', f && f.tipo !== 'PF' ? `🎌 feriado (${f.nome})` : ''].filter(Boolean).join(' · ')]);
     }
+    for (const [d, hx, m] of s.dX) det.push([d, c.nome, hx, 'Ajuste de horas extras' + (m ? ' · ' + m : '')]);
     for (const [d, k] of s.dF) { const x = E.info(c, ymT, d); oc.push([d, c.nome, NOMES_AP[k], (k === 'AT' || k === 'AB') ? (x.h != null ? fH(x.h) : 'a informar') : '—', [x.mot || '', x.nd ? 'não descontar' : '', x.dec ? 'aguardando decisão da doutora' : ''].filter(Boolean).join(' · ')]); }
     const dl = a => a.length ? a.length + ' (dia' + (a.length > 1 ? 's ' : ' ') + a.join(', ') + ')' : '—';
-    if (!s.E && !fi.length && !ab.length && !at.length && !s.FE && !s.AF) continue;
-    h += `<tr><td><b>${esc(nomeBonito(c.nome))}</b></td><td>${esc(c.funcao || '')}</td><td class="n">${s.E || '—'}</td><td class="n">${s.E ? fH(s.hE) : '—'}</td><td>${dl(fi)}</td>
+    if (!s.E && !s.hX && !fi.length && !ab.length && !at.length && !s.FE && !s.AF) continue;
+    h += `<tr><td><b>${esc(nomeBonito(c.nome))}</b></td><td>${esc(c.funcao || '')}</td><td class="n">${s.E || '—'}</td><td class="n">${s.hE ? fH(s.hE) : '—'}</td><td>${dl(fi)}</td>
       <td>${ab.length || at.length ? [ab.length ? 'abandono: ' + ab.join(', ') : '', at.length ? 'atraso/saída: ' + at.join(', ') : ''].filter(Boolean).join(' · ') + (s.hAT ? ' (' + fH(s.hAT) + 'h)' : '') + (s.semH ? ' ⚠ horas a informar' : '') : '—'}</td>
       <td>${[s.FE ? 'férias: ' + s.FE + ' dias' : '', s.AF ? 'afastamento: ' + s.AF + ' dias' : ''].filter(Boolean).join(' · ') || '—'}</td></tr>`;
   }
   h += `<tr class="t"><td colspan="2">Total</td><td class="n">${tE}</td><td class="n">${fH(tH)}</td><td colspan="3">${tF} ocorrência(s) — detalhes abaixo</td></tr></table>`;
-  if (det.length) { det.sort((a, b) => a[0] - b[0] || a[1].localeCompare(b[1])); h += `<h2>Detalhe dos plantões extras</h2><table><tr><th>Data</th><th>Funcionário</th><th class="n">Horas</th><th>Motivo</th></tr>${det.map(([d, nm, hr, m]) => `<tr><td>${dmy(ymT, d)}</td><td>${esc(nomeBonito(nm))}</td><td class="n">${fH(hr)}</td><td>${esc(m) || '—'}</td></tr>`).join('')}</table>`; }
+  if (det.length) { det.sort((a, b) => a[0] - b[0] || a[1].localeCompare(b[1])); h += `<h2>Detalhe das horas extras</h2><table><tr><th>Data</th><th>Funcionário</th><th class="n">Horas</th><th>Motivo</th></tr>${det.map(([d, nm, hr, m]) => `<tr><td>${dmy(ymT, d)}</td><td>${esc(nomeBonito(nm))}</td><td class="n">${fH(hr)}</td><td>${esc(m) || '—'}</td></tr>`).join('')}</table>`; }
   if (oc.length) { oc.sort((a, b) => a[0] - b[0] || a[1].localeCompare(b[1])); h += `<h2>Detalhe das faltas, atrasos e abandonos</h2><table><tr><th>Data</th><th>Funcionário</th><th>Ocorrência</th><th class="n">Horas</th><th>Observação</th></tr>${oc.map(([d, nm, t, hr, m]) => `<tr><td>${dmy(ymT, d)}</td><td>${esc(nomeBonito(nm))}</td><td>${t}</td><td class="n">${hr}</td><td>${esc(m) || '—'}</td></tr>`).join('')}</table>`; }
-  if (!tE && !tF) h += `<div class="al">Nenhuma hora extra ou falta lançada em ${ymNomeE(ymT)}.</div>`;
+  if (!tE && !tH && !tF) h += `<div class="al">Nenhuma hora extra ou falta lançada em ${ymNomeE(ymT)}.</div>`;
   h += `<div class="ass"><div>Gestora da unidade</div><div>Recebido por (RH / contabilidade)</div></div><div class="ft">Gerado pelo sistema da Terça da Serra a partir da escala e dos apontamentos do mês. Plantão extra padrão = ${fH(E.R.hPl)}h, contadas ${fH(E.hLiq(E.R.hPl))}h (desconta ${fH(E.R.intervalo ?? 1)}h de almoço).</div>`;
   return ['Apontamentos RH - ' + ymTit(ymT), h];
 }

@@ -4,9 +4,9 @@
 const SIG = {
   P: ['Plantão', 'c-P'], Pp: ['Plantão (padrão)', 'c-Pp'], E: ['Plantão extra', 'c-E'], X: ['Folga', 'c-X'], FE: ['Férias', 'c-FE'], AF: ['Afastamento', 'c-AF'],
   FI: ['Falta injustificada', 'c-FI'], FJ: ['Falta com atestado', 'c-FJ'], AT: ['Atraso / saiu antes', 'c-AT'], AB: ['Abandono de plantão', 'c-AB'],
-  NE: ['Não foi no extra', 'c-NE'], OB: ['Observação', 'c-OB']
+  NE: ['Não foi no extra', 'c-NE'], HX: ['Horas extras (ajuste)', 'c-E'], OB: ['Observação', 'c-OB']
 };
-const TIPOS_AP = ['FI', 'FJ', 'AT', 'AB', 'NE', 'OB'];
+const TIPOS_AP = ['FI', 'FJ', 'AT', 'AB', 'NE', 'HX', 'OB'];
 const QUEM = ['Carol (enfermeira)', 'Paula', 'Dra. Rebeca', 'Outro'];
 const DSEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 const yms = iso => iso.slice(0, 7);
@@ -317,7 +317,7 @@ function dlgApont(a, pre = {}) {
     <p class="dica" id="ap-aviso"></p>
     <div class="rodape-form">${a ? '<button class="btn perigo" id="ap-apaga" style="margin-right:auto">Apagar</button>' : ''}<button class="btn" data-fechar>Cancelar</button><button class="btn principal" type="submit">Salvar</button></div>`, async f => {
     const h = parseH(f.h);
-    if (['AT', 'AB'].includes(f.tipo) && h == null) { aviso('Informe quanto tempo (ex.: 0:40 ou 1:00).', true); return false; }
+    if (['AT', 'AB', 'HX'].includes(f.tipo) && h == null) { aviso(f.tipo === 'HX' ? 'Informe as horas extras (ex.: 11:00).' : 'Informe quanto tempo (ex.: 0:40 ou 1:00).', true); return false; }
     const outro = S.apont.find(z => z.id !== a?.id && z.colaborador_id === f.colaborador_id && z.data === f.data && Regras.APONT_DIA.includes(z.tipo));
     if (outro && Regras.APONT_DIA.includes(f.tipo)) { aviso(`Já existe "${SIG[outro.tipo][0]}" para essa pessoa nesse dia. Corrija o que já existe.`, true); return false; }
     const ex = {}; if (f.nd) ex.nd = 1; if (f.nb && f.tipo !== 'AT') ex.nb = 1; if (f.dec) ex.dec = 1;
