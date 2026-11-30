@@ -136,7 +136,7 @@ function vEscalaCal(ym, setores) {
   function dia(d) {
     let h = '', pes = 0;
     const trab = L.filter(c => Regras.trabalha(K(c, d))), aus = L.filter(c => { const k = K(c, d); return ['FJ', 'FI', 'AB', 'AF', 'FE'].includes(k) || (k === 'X' && E.previsto(c, ym, d)); });
-    const folga = L.filter(c => { const k = K(c, d); return (k === '' || k === 'X') && !aus.includes(c) && (c.padrao || E.row(c, ym, d)); });
+    const folga = L.filter(c => { const k = K(c, d); return (k === '' || k === 'X') && !aus.includes(c) && (c.padrao || E.row(c, ym, d)) && c.padrao !== '10' && !c.cobre_setor; }); // 12x36: o dia sem plantão não é folga, não aparece
     pes = trab.length;
     const linhaTrab = c => { const k = K(c, d), r = E.row(c, ym, d), lug = r?.no_lugar_de && C(r.no_lugar_de);
       const tag = k === 'E' ? `<i class="ch" style="background:${DCOR.E}" title="${esc(r?.motivo || '')}">Extra</i>` : r?.troca_id && lug ? `<i class="ch" style="background:#8a7a52">Troca</i>` : (c.cobre_setor && escSetor !== 'Todos' ? `<i class="ch" style="background:#8a7a52">Folguista</i>` : chipT(c, d));
@@ -528,7 +528,7 @@ function prepImpEsc() {
   if (!document.getElementById('pg-esc')) { const st = document.createElement('style'); st.id = 'pg-esc'; st.textContent = '@page{size:A4 landscape;margin:8mm}'; document.head.appendChild(st); }
   cal.style.zoom = ''; cal.style.width = '1060px';
   const h = cal.scrollHeight, w = cal.scrollWidth; cal.style.width = '';
-  cal.style.zoom = Math.min(1, 680 / Math.max(h, 1), 1060 / Math.max(w, 1));
+  cal.style.zoom = Math.min(1, 610 / Math.max(h, 1), 1060 / Math.max(w, 1));
   return true;
 }
 function fimImpEsc() { document.body.classList.remove('imp-esc'); const c = document.querySelector('.cal'); if (c) c.style.zoom = ''; const st = document.getElementById('pg-esc'); if (st) st.remove(); }
