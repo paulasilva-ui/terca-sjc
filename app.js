@@ -8,11 +8,11 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 
 // ---------- estado ----------
 const S = { perfil: null, hosp: [], quartos: [], leitos: [], ocup: [], resp: [], hr: [], ctr: [], vals: [], reaj: [], esp: [], lanc: [], pedidos: [],
-  colab: [], setores: [], escala: [], apont: [], feriados: [], param: [], escMes: [], fech: [], multi: [], fechMeses: [], trocas: [], docs: [] };
+  colab: [], setores: [], escala: [], apont: [], feriados: [], param: [], escMes: [], fech: [], multi: [], fechMeses: [], trocas: [], docs: [], contas: [] };
 const TABELAS = { hosp: 'hospedes', quartos: 'quartos', leitos: 'leitos', ocup: 'ocupacoes', resp: 'responsaveis', hr: 'hospede_responsaveis',
   ctr: 'contratos', vals: 'valores_mensalidade', reaj: 'reajustes', esp: 'valores_especiais', lanc: 'lancamentos', pedidos: 'pedidos',
   colab: 'colaboradores', setores: 'setores', escala: 'escala_dias', apont: 'apontamentos', feriados: 'feriados', param: 'parametros',
-  escMes: 'escala_mes', fech: 'fechamentos', multi: 'pagamentos_multi', fechMeses: 'fechamento_meses', trocas: 'trocas', docs: 'documentos' };
+  escMes: 'escala_mes', fech: 'fechamentos', multi: 'pagamentos_multi', fechMeses: 'fechamento_meses', trocas: 'trocas', docs: 'documentos', contas: 'contas_pagar' };
 
 // ---------- formatação ----------
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -140,7 +140,8 @@ function rota() {
   let [r = 'inicio', a, b] = location.hash.replace(/^#\/?/, '').split('/');
   if (r === 'pedidos' && !ehGestao()) r = 'inicio';
   const COLAB = ['colaboradores', 'equipe', 'colaborador', 'escala', 'apontamentos', 'fechamento', 'relatorios'];
-  if (r !== 'pedidos') areaAtual = COLAB.includes(r) ? 'colab' : 'hosp';
+  const CONTAS = ['contas', 'contas-mes', 'contas-forn'];
+  if (r !== 'pedidos') areaAtual = COLAB.includes(r) ? 'colab' : CONTAS.includes(r) ? 'contas' : 'hosp';
   const sub = { hospede: 'hospedes', colaborador: 'equipe', relatorio: 'financeiro', contratos: 'financeiro', contrato: 'financeiro' }[r] || r;
   $$('.areas a').forEach(x => x.classList.toggle('ativo', x.dataset.area === areaAtual && r !== 'pedidos'));
   $$('#menu .grupo').forEach(g => g.classList.toggle('hide', g.dataset.area !== areaAtual));
@@ -148,7 +149,8 @@ function rota() {
   $('.pedidos-topo').classList.toggle('ativo', r === 'pedidos');
   const V = { inicio: vInicio, colaboradores: vPainelEquipe, hospedes: vHospedes, hospede: () => vFicha(a, b || 'resumo'), mapa: () => vMapa(a), financeiro: () => vFinanceiro(a), pedidos: vPedidos,
     relatorio: () => vRelatorio(a), contratos: vContratos, contrato: () => vContrato(a), relatorios: () => vRelEquipe(a),
-    equipe: vEquipe, colaborador: () => vColaborador(a), escala: () => vEscala(a, b), apontamentos: () => vApontamentos(a), fechamento: () => vFechamento(a) };
+    equipe: vEquipe, colaborador: () => vColaborador(a), escala: () => vEscala(a, b), apontamentos: () => vApontamentos(a), fechamento: () => vFechamento(a),
+    contas: vContas, 'contas-mes': () => vContasMes(a), 'contas-forn': vContasForn };
   (V[r] || vInicio)();
   window.scrollTo(0, 0);
 }

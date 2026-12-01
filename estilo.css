@@ -264,3 +264,8 @@ body.imp-esc .cd{min-height:70px;padding:3px}body.imp-esc .pl{font-size:9.5px}bo
   body.imp-esc .resumo-esc{break-before:page;margin-top:0!important}
   body.imp-esc .cd{break-inside:avoid}
 }
+
+/* CONTAS A PAGAR */
+.cp-barra{height:10px;background:var(--ol3);border-radius:6px;overflow:hidden}.cp-barra span{display:block;height:100%;background:var(--ol)}
+table.tab tfoot td{border-top:2px solid var(--line);border-bottom:none;padding-top:10px}
+details.cartao summary{cursor:pointer}

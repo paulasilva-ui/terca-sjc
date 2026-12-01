@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache">
 <title>Terça da Serra SJC · Gestão</title>
 <link rel="icon" href="logo.png">
-<link rel="stylesheet" href="estilo.css?v=202611301240">
+<link rel="stylesheet" href="estilo.css?v=202611302300">
 </head>
 <body>
 <div id="tela-login" class="login hide">
@@ -30,6 +30,7 @@
     <nav class="areas" aria-label="Áreas do sistema">
       <a href="#/inicio" data-area="hosp">🏡 Hóspedes</a>
       <a href="#/colaboradores" data-area="colab">👥 Colaboradores</a>
+      <a href="#/contas" data-area="contas">💳 Contas a Pagar</a>
     </nav>
     <a href="#/pedidos" class="pedidos-topo" data-r="pedidos">✎ Pedidos <b id="n-pedidos" class="contador hide"></b></a>
     <div class="usuario"><span id="u-nome"></span><button class="btn leve" id="btn-sair">Sair</button></div>
@@ -49,6 +50,11 @@
       <a href="#/fechamento" data-r="fechamento">Fechamento</a>
       <a href="#/relatorios" data-r="relatorios">Relatórios</a>
     </span>
+    <span class="grupo" data-area="contas">
+      <a href="#/contas" data-r="contas">Visão geral</a>
+      <a href="#/contas-mes" data-r="contas-mes">Contas do mês</a>
+      <a href="#/contas-forn" data-r="contas-forn">Fornecedores</a>
+    </span>
   </nav>
   <main id="conteudo" class="conteudo" tabindex="-1"></main>
   <button class="btn-pedido" id="btn-pedido" title="Pedir alteração no sistema">✎ Pedir alteração</button>
@@ -58,11 +64,12 @@
 <div id="aviso" class="aviso" role="status"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script src="config.js?v=202611301240"></script>
-<script src="regras.js?v=202611301240"></script>
-<script src="app.js?v=202611301240"></script>
-<script src="equipe.js?v=202611301240"></script>
-<script src="hospedes2.js?v=202611301240"></script>
-<script src="relatorios.js?v=202611301240"></script>
+<script src="config.js?v=202611302300"></script>
+<script src="regras.js?v=202611302300"></script>
+<script src="app.js?v=202611302300"></script>
+<script src="equipe.js?v=202611302300"></script>
+<script src="hospedes2.js?v=202611302300"></script>
+<script src="relatorios.js?v=202611302300"></script>
+<script src="contas.js?v=202611302300"></script>
 </body>
 </html>
