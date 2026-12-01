@@ -14,6 +14,7 @@
   const CAT_ESC = ['Folguista', 'Ferista'];               // categorias de cuidador (a escala é lançada mês a mês)
   const PLANO = ['P', 'E', 'X', 'FE', 'AF'];             // o que a escala guarda
   const APONT_DIA = ['FI', 'FJ', 'AT', 'AB'];            // apontamentos que mudam o dia no fechamento
+  const Regras_CAT_CUID = c => c.setor_id === 'Cuidadores';
   const trabalha = k => k === 'P' || k === 'Pp' || k === 'E' || k === 'AT';
 
   function cria(base) {
@@ -74,6 +75,7 @@
     function ferExtra(c, ym, d) {
       if ((E.R.ferSemExtra || []).includes(c.setor_id)) return false;
       if (c.tipo !== 'CLT' || c.padrao === '10' || c.cobre_setor) return false;
+      if (!c.padrao && Regras_CAT_CUID(c)) return false;   // cuidadores (escala do mês, plantões de 12h): feriado trabalhado não vira extra, igual ao 12x36
       if (row(c, ym, d)?.extras?.fc) return false;
       const f = feriado(ym, d); return !!f && f.tipo !== 'PF';
     }
