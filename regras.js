@@ -10,7 +10,8 @@
   const utc = iso => { const [a, m, d] = iso.slice(0, 10).split('-').map(Number); return Date.UTC(a, m - 1, d); };
   const diaSemana = (ym, d) => new Date(utc(dataDe(ym, d))).getUTCDay();
   const r2 = v => Math.round(v * 100) / 100;
-  const ORD = ['Enfermeira', 'Gestão', 'Cuidador Diurno', 'Cuidador Noturno', 'Folguista', 'Cozinha', 'Limpeza'];
+  const ORD = ['Enfermeira', 'Gestão', 'Cuidador', 'Folguista', 'Ferista', 'Cuidador Diurno', 'Cuidador Noturno', 'Cozinha', 'Limpeza'];
+  const CAT_ESC = ['Folguista', 'Ferista'];               // categorias de cuidador (a escala é lançada mês a mês)
   const PLANO = ['P', 'E', 'X', 'FE', 'AF'];             // o que a escala guarda
   const APONT_DIA = ['FI', 'FJ', 'AT', 'AB'];            // apontamentos que mudam o dia no fechamento
   const trabalha = k => k === 'P' || k === 'Pp' || k === 'E' || k === 'AT';
@@ -94,7 +95,10 @@
     }
     function novato(c, ymT) { if (!c.admissao) return false; const a = utc(c.admissao) + 30 * 864e5; return a > utc(dataDe(ymT, diasMes(ymT))); }
     const saiu = (c, ymT) => !c.ativo && (!c.demissao || c.demissao < ymT + '-01');
-    const temPad = (c, ym) => !!c.padrao && (!c.padrao_desde || c.padrao_desde <= dataDe(ym, diasMes(ym)));
+    // escala do mês lançada (dias guardados) — quem não tem padrão fixo (cuidadores) só tem escala quando o mês é lançado
+    const escLanc = new Set(); (base.escala || []).forEach(r => { if (PLANO.includes(r.codigo)) escLanc.add(r.colaborador_id + '|' + r.data.slice(0, 7)); });
+    const temEscMes = (c, ym) => escLanc.has(c.id + '|' + ym);
+    const temPad = (c, ym) => (!!c.padrao && (!c.padrao_desde || c.padrao_desde <= dataDe(ym, diasMes(ym)))) || temEscMes(c, ym);
     const brl = v => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
     const MES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
     const ymNome = ym => MES[+ym.slice(5, 7) - 1] + ' de ' + ym.slice(0, 4);
@@ -148,9 +152,9 @@
       for (const c of listaAv(ymT)) mu += linhaAv(c, ymT).valor;
       return { clt: r2(clt), mu: r2(mu), tot: r2(clt + mu), cat };
     }
-    Object.assign(E, { durTurno, row, aps, apDia, feriado, previsto, plano, codigo, info, turnoMes, turnoDia, horasTrab, hLiq, ferExtra, stats, novato, saiu, temPad, auto, linha, linhaAv, listaCLT, listaAv, totMes, ordem, CAMPOS, KS });
+    Object.assign(E, { temEscMes, durTurno, row, aps, apDia, feriado, previsto, plano, codigo, info, turnoMes, turnoDia, horasTrab, hLiq, ferExtra, stats, novato, saiu, temPad, auto, linha, linhaAv, listaCLT, listaAv, totMes, ordem, CAMPOS, KS });
     return E;
   }
-  raiz.Regras = { cria, diasMes, addM, dataDe, diaSemana, r2, trabalha, ORD, PLANO, APONT_DIA, pad2 };
+  raiz.Regras = { cria, CAT_ESC, diasMes, addM, dataDe, diaSemana, r2, trabalha, ORD, PLANO, APONT_DIA, pad2 };
   if (typeof module !== 'undefined') module.exports = raiz.Regras;
 })(typeof window !== 'undefined' ? window : globalThis);
