@@ -269,3 +269,14 @@ body.imp-esc .cd{min-height:70px;padding:3px}body.imp-esc .pl{font-size:9.5px}bo
 .cp-barra{height:10px;background:var(--ol3);border-radius:6px;overflow:hidden}.cp-barra span{display:block;height:100%;background:var(--ol)}
 table.tab tfoot td{border-top:2px solid var(--line);border-bottom:none;padding-top:10px}
 details.cartao summary{cursor:pointer}
+
+/* mês único na barra de abas */
+#mes-global{margin-left:auto;display:flex;align-items:center;gap:10px;padding:2px 0}
+#mes-global label{font-weight:700;color:var(--ol-esc);font-size:15px;white-space:nowrap}
+#mes-global select{width:auto;min-width:0;flex:0 0 auto;font-size:15px;font-weight:600;padding:6px 10px;border:1.5px solid var(--ol);border-radius:9px;background:#fff;color:var(--ol-esc);cursor:pointer}
+#mes-global .mes-grande{flex:0 0 auto;font-size:22px;letter-spacing:.5px;background:var(--ol);color:#fff;padding:4px 16px;border-radius:10px;white-space:nowrap}
+#mes-global .mes-aviso{flex:0 0 auto;white-space:nowrap;font-size:12px;font-weight:700;color:#a5531a;background:#fdeedd;border:1px solid #f0c9a4;padding:3px 8px;border-radius:8px}
+#mes-global.mes-off .mes-grande{background:#9aa383;font-size:17px}
+#mes-global.mes-off .mes-aviso{display:none}
+@media (max-width:760px){#mes-global{margin-left:0;width:100%}#mes-global .mes-grande{font-size:18px}}
+@media print{#mes-global{display:none}}

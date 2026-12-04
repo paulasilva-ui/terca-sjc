@@ -136,8 +136,43 @@ $('#btn-sair').onclick = async () => { await sb.auth.signOut(); location.hash = 
 // ---------- rotas ----------
 window.addEventListener('hashchange', () => S.perfil && rota());
 let areaAtual = 'hosp';
+// ---------- MÊS ÚNICO (vale para todas as abas) ----------
+// O mês escolhido na caixa da barra de abas vale para Mensalidades, Relatório, Escala, Apontamentos, Fechamento, Relatórios e Contas do mês.
+const ROTAS_MES = ['financeiro', 'relatorio', 'escala', 'apontamentos', 'fechamento', 'relatorios', 'contas-mes'];
+const ymValido = v => /^\d{4}-\d{2}$/.test(v || '');
+let MES_SEL = (() => { try { const v = localStorage.getItem('mes_sel'); if (ymValido(v)) return v; } catch (e) { } return hojeISO().slice(0, 7); })();
+function setMesSel(ym) { MES_SEL = ym; try { localStorage.setItem('mes_sel', ym); } catch (e) { } }
+function mesOpcoes() {
+  const hj = hojeISO().slice(0, 7), L = []; let [a, m] = [2026, 1];
+  const [fa, fm] = (() => { let [y, mm] = hj.split('-').map(Number); mm += 6; while (mm > 12) { mm -= 12; y++; } return [y, mm]; })();
+  while (a < fa || (a === fa && m <= fm)) { L.push(a + '-' + String(m).padStart(2, '0')); m++; if (m > 12) { m = 1; a++; } }
+  if (!L.includes(MES_SEL)) L.push(MES_SEL);
+  return L.sort().reverse();
+}
+function montaMesGlobal(r) {
+  const menu = $('#menu'); if (!menu) return;
+  let el = $('#mes-global'); if (!el) { el = document.createElement('div'); el.id = 'mes-global'; menu.appendChild(el); }
+  const [a, m] = MES_SEL.split('-'), usa = ROTAS_MES.includes(r), hj = hojeISO().slice(0, 7);
+  el.className = usa ? '' : 'mes-off';
+  el.innerHTML = `<label for="mes-sel">Mês:</label><select id="mes-sel" aria-label="Mês exibido">${mesOpcoes().map(v => `<option value="${v}" ${v === MES_SEL ? 'selected' : ''}>${MESES[+v.slice(5) - 1]} de ${v.slice(0, 4)}${v === hj ? ' (atual)' : ''}</option>`).join('')}</select>
+    <b class="mes-grande" title="${usa ? 'Mês que está sendo exibido' : 'Esta tela não depende do mês'}">${MESES[+m - 1].toUpperCase()} ${a}</b>${MES_SEL !== hj ? '<span class="mes-aviso">não é o mês atual</span>' : ''}`;
+  $('#mes-sel').onchange = e => {
+    setMesSel(e.target.value);
+    const [rr, , bb] = location.hash.replace(/^#\/?/, '').split('/');
+    if (ROTAS_MES.includes(rr)) location.hash = `#/${rr}/${MES_SEL}${rr === 'escala' && bb ? '/' + bb : ''}`; else montaMesGlobal(rr);
+  };
+}
+function tiraSetasDeMes() {
+  // os botões "← mês" e "mês →" de cada tela foram substituídos pela caixa única de mês
+  $$('#conteudo .cabeca .acoes a.btn').forEach(x => { const h = x.getAttribute('href') || '';
+    if (/^#\/(financeiro|relatorio|escala|apontamentos|fechamento|relatorios|contas-mes)\/\d{4}-\d{2}/.test(h) && /[←→]/.test(x.textContent)) x.remove(); });
+}
 function rota() {
   let [r = 'inicio', a, b] = location.hash.replace(/^#\/?/, '').split('/');
+  if (ROTAS_MES.includes(r)) {
+    if (ymValido(a)) setMesSel(a);
+    else { a = MES_SEL; history.replaceState(null, '', `#/${r}/${a}${b ? '/' + b : ''}`); }
+  }
   if (r === 'pedidos' && !ehGestao()) r = 'inicio';
   const COLAB = ['colaboradores', 'equipe', 'colaborador', 'escala', 'apontamentos', 'fechamento', 'relatorios'];
   const CONTAS = ['contas', 'contas-mes', 'contas-forn'];
@@ -152,6 +187,7 @@ function rota() {
     equipe: vEquipe, colaborador: () => vColaborador(a), escala: () => vEscala(a, b), apontamentos: () => vApontamentos(a), fechamento: () => vFechamento(a),
     contas: vContas, 'contas-mes': () => vContasMes(a), 'contas-forn': vContasForn };
   (V[r] || vInicio)();
+  tiraSetasDeMes(); montaMesGlobal(r);
   window.scrollTo(0, 0);
 }
 const tela = html => { $('#conteudo').innerHTML = html; };
