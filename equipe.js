@@ -137,7 +137,7 @@ function vEscalaCal(ym, setores) {
   const bol = (c, d, k) => { const a = E.aps(c, ym, d).find(x => x.tipo === k); const t = (SIG[k]?.[0] || k) + (a?.horas != null ? ' · ' + fH(a.horas) + 'h' : '') + (a?.motivo ? ' · ' + a.motivo : ''); return ` <span class="bol" style="background:${DCOR[k] || '#888'}" title="${esc(t)}">${k}</span>`; };
   function dia(d) {
     let h = '', pes = 0;
-    const trab = L.filter(c => Regras.trabalha(K(c, d))), aus = L.filter(c => { const k = K(c, d); return ['FJ', 'FI', 'AB', 'AF', 'FE'].includes(k) || (k === 'X' && E.previsto(c, ym, d)); });
+    const trab = L.filter(c => Regras.trabalha(K(c, d))), aus = L.filter(c => { const k = K(c, d); return ['FJ', 'FI', 'AB'].includes(k) || (k === 'X' && E.previsto(c, ym, d)); }); // férias e afastamentos ficam no quadro "Fora da escala", não dentro do dia
     const folga = L.filter(c => { const k = K(c, d); return (k === '' || k === 'X') && !aus.includes(c) && (c.padrao || E.row(c, ym, d)) && c.padrao !== '10' && !c.cobre_setor; }); // 12x36: o dia sem plantão não é folga, não aparece
     pes = trab.length;
     const linhaTrab = c => { const k = K(c, d), r = E.row(c, ym, d), lug = r?.no_lugar_de && C(r.no_lugar_de);
@@ -167,10 +167,18 @@ function vEscalaCal(ym, setores) {
     if (folga.length && escSetor !== 'Todos') h += `<div class="folga">Folga: ${esc(folga.map(c => nome1(c)).join(', '))}</div>`;
     return { h, pes };
   }
+  // férias e afastamentos do mês, em períodos (aparecem fora do calendário)
+  const periodos = [];
+  for (const c of L) { let ini = null, tp = null; for (let d = 1; d <= n + 1; d++) { const k = d <= n ? E.plano(c, ym, d) : ''; const t = ['FE', 'AF'].includes(k) ? k : null; if (t !== tp) { if (tp) periodos.push({ c, tp, ini, fim: d - 1 }); tp = t; ini = d; } } }
+  periodos.sort((a, b) => a.ini - b.ini || a.c.nome.localeCompare(b.c.nome));
+  const foraDia = d => periodos.filter(p => p.ini <= d && d <= p.fim);
+  const dm = d => String(d).padStart(2, '0') + '/' + ym.slice(5);
+  const foraHTML = periodos.length ? `<div class="cartao fora-esc"><h3>Fora da escala em ${MESES[+ym.slice(5) - 1]} <small>férias e afastamentos — fazem parte do quadro, mas não aparecem nos dias do calendário</small></h3>
+    <div class="fora-lista">${periodos.map(p => `<button type="button" class="fora ${p.tp}" data-fc="${p.c.id}" data-fd="${p.ini}" title="Clique para mudar">${p.tp === 'FE' ? '🏖' : '🩺'} <b>${esc(curtoNm(p.c.nome))}</b><span>${p.tp === 'FE' ? 'Férias' : 'Afastamento'} · ${p.ini === p.fim ? dm(p.ini) : dm(p.ini) + ' a ' + dm(p.fim)} (${p.fim - p.ini + 1} ${p.fim - p.ini ? 'dias' : 'dia'})</span></button>`).join('')}</div></div>` : '';
   const off = (Regras.diaSemana(ym, 1) + 6) % 7;
   let cal = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'].map((x, i) => `<div class="cw ${i > 4 ? 'fds' : ''}">${x}</div>`).join('') + '<div class="cd vaz"></div>'.repeat(off);
   for (let d = 1; d <= n; d++) { const w = Regras.diaSemana(ym, d), f = E.feriado(ym, d), r = dia(d), dt = Regras.dataDe(ym, d);
-    cal += `<div class="cd ${w === 0 || w === 6 ? 'fds' : ''} ${f ? (f.tipo === 'PF' ? 'pf' : 'fer') : ''} ${dt === hj ? 'hoje' : ''}"><div class="dn"><b>${d}</b>${f ? `<em title="${esc(f.nome)}">${esc(f.nome)}</em>` : ''}<span>${r.pes} ${r.pes === 1 ? 'pessoa' : 'pessoas'}</span></div>${r.h || '<div class="folga">—</div>'}</div>`; }
+    cal += `<div class="cd ${w === 0 || w === 6 ? 'fds' : ''} ${f ? (f.tipo === 'PF' ? 'pf' : 'fer') : ''} ${dt === hj ? 'hoje' : ''}"><div class="dn"><b>${d}</b>${f ? `<em title="${esc(f.nome)}">${esc(f.nome)}</em>` : ''}<span>${r.pes} ${r.pes === 1 ? 'pessoa' : 'pessoas'}</span></div>${r.h || '<div class="folga">—</div>'}${(() => { const fx = foraDia(d); return fx.length ? `<div class="fora-dia" title="${esc(fx.map(p => nome1(p.c) + (p.tp === 'FE' ? ' (férias)' : ' (afastamento)')).join(', '))}">${fx.some(p => p.tp === 'FE') ? '🏖 ' + fx.filter(p => p.tp === 'FE').length : ''}${fx.some(p => p.tp === 'AF') ? ' 🩺 ' + fx.filter(p => p.tp === 'AF').length : ''} fora</div>` : ''; })()}</div>`; }
   // resumo do mês
   const turnosMes = c => [...new Set(Array.from({ length: n }, (_, i) => Regras.trabalha(E.plano(c, ym, i + 1)) ? E.turnoDia(c, ym, i + 1) : '').filter(Boolean))];
   const res = L.map(c => { let tr = 0, fo = 0, dom = 0, ft = 0; for (let d = 1; d <= n; d++) { const k = E.codigo(c, ym, d), w = Regras.diaSemana(ym, d), f = E.feriado(ym, d);
@@ -187,8 +195,8 @@ function vEscalaCal(ym, setores) {
   <div class="filtros"><div class="chips">${setores.map(x => `<a class="chip ${x === escSetor ? 'on' : ''}" href="#/escala/${ym}/${encodeURIComponent(x)}">${esc(x)}</a>`).join('')}</div>
     <label style="display:flex;gap:6px;align-items:center;margin:0;color:var(--ink)"><input type="checkbox" id="e-ap" ${escAp ? 'checked' : ''} style="width:auto"> Mostrar faltas e atrasos</label></div>
   ${regra && escSetor !== 'Todos' ? `<p class="dica esc-topo" style="margin:-4px 0 12px">📋 ${esc(regra)}</p>` : ''}
-  ${avisoEsc}<div class="cal">${cal}</div>
-  <p class="dica esc-topo">Clique no nome de alguém num dia para mudar a escala daquele dia (plantão, extra, folga, férias, troca…).</p>
+  ${avisoEsc}${foraHTML}<div class="cal">${cal}</div>
+  <p class="dica esc-topo">Clique no nome de alguém num dia para mudar a escala daquele dia (plantão, folga, férias, troca…). Plantão extra, faltas e atrasos vão em Apontamentos.</p>
   ${pend.length ? `<div class="cartao esc-topo" style="margin-top:14px"><h3>Trocas esperando compensação</h3><ul class="lista">${pend.map(t => `<li>⇄ <span><b>${fData(t.data)}</b>: ${esc(nome1(C(t.entra_id)))} trabalhou no lugar de ${esc(nome1(C(t.sai_id)))} — falta ${esc(nome1(C(t.sai_id)))} devolver um plantão.</span><button class="btn peq dir" data-comp="${t.id}">Compensar</button></li>`).join('')}</ul></div>` : ''}
   <div class="cartao resumo-esc" style="margin-top:14px"><h3>Resumo do mês</h3><div class="rolagem"><table class="tab"><thead><tr><th>Colaborador</th><th>Turno</th><th class="num">Dias de trabalho</th><th class="num">Folgas</th><th class="num">Domingos de folga</th><th class="num">Feriados trab.</th><th class="num">Extras</th><th class="num">Faltas</th></tr></thead><tbody>${res}</tbody></table></div>
     ${fer.length ? `<p class="dica"><b>Feriados no mês:</b> ${fer.map(f => fData(f.data).slice(0, 5) + ' – ' + esc(f.nome) + (f.tipo === 'PF' ? ' (ponto facultativo: dia normal de trabalho)' : '')).join(' · ')}</p>` : ''}
@@ -196,6 +204,7 @@ function vEscalaCal(ym, setores) {
   $('#e-ap').onchange = e => { escAp = e.target.checked; rota(); };
   $('#e-fer').onclick = () => dlgFeriados(ym); ligaModoEsc();
   $$('.cal .pl[data-c]').forEach(el => el.onclick = () => dlgDia(C(el.dataset.c), ym, +el.dataset.d));
+  $$('.fora[data-fc]').forEach(el => el.onclick = () => dlgDia(C(el.dataset.fc), ym, +el.dataset.fd));
   $$('[data-comp]').forEach(b => b.onclick = () => dlgCompensa(S.trocas.find(t => t.id === b.dataset.comp)));
 }
 
