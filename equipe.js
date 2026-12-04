@@ -2,11 +2,11 @@
 /* Equipe: cadastro, escala do mês (planejado), apontamentos (o que aconteceu) e fechamento. Usa regras.js. */
 
 const SIG = {
-  P: ['Plantão', 'c-P'], Pp: ['Plantão (padrão)', 'c-Pp'], E: ['Plantão extra', 'c-E'], X: ['Folga', 'c-X'], FE: ['Férias', 'c-FE'], AF: ['Afastamento', 'c-AF'],
+  P: ['Plantão', 'c-P'], Pp: ['Plantão (padrão)', 'c-Pp'], E: ['Plantão / dia extra', 'c-E'], X: ['Folga', 'c-X'], FE: ['Férias', 'c-FE'], AF: ['Afastamento', 'c-AF'],
   FI: ['Falta injustificada', 'c-FI'], FJ: ['Falta com atestado', 'c-FJ'], AT: ['Atraso / saiu antes', 'c-AT'], AB: ['Abandono de plantão', 'c-AB'],
   NE: ['Não foi no extra', 'c-NE'], HX: ['Horas extras (ajuste)', 'c-E'], OB: ['Observação', 'c-OB']
 };
-const TIPOS_AP = ['FI', 'FJ', 'AT', 'AB', 'NE', 'HX', 'OB'];
+const TIPOS_AP = ['E', 'FI', 'FJ', 'AT', 'AB', 'OB']; // NE e HX são do modelo antigo (só aparecem nos registros antigos)
 const QUEM = ['Carol (enfermeira)', 'Paula', 'Dra. Rebeca', 'Outro'];
 const DSEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 const yms = iso => iso.slice(0, 7);
@@ -105,7 +105,7 @@ function vEscala(ymP, setorP) {
   ${regra ? `<p class="dica" style="margin:-4px 0 12px">📋 ${esc(regra)}</p>` : ''}
   <div class="cartao escala-box"><div class="escala-rola"><table class="escala"><thead><tr><th class="pessoa">Colaborador</th>${cab}</tr></thead><tbody>${linhas || `<tr><td colspan="${n + 1}" class="vazio">Ninguém neste setor.</td></tr>`}</tbody>
     <tfoot><tr><th class="pessoa">Trabalhando</th>${tot}</tr></tfoot></table></div>
-    <div class="legenda" style="margin-top:10px">${['P', 'E', 'X', 'FE', 'AF'].map(k => `<span><i class="${SIG[k][1]}"></i>${k} ${SIG[k][0]}</span>`).join('')}<span><i class="mk-leg"></i>tem apontamento</span><span>⇄ troca</span></div>
+    <div class="legenda" style="margin-top:10px">${['P', 'X', 'FE', 'AF'].map(k => `<span><i class="${SIG[k][1]}"></i>${k} ${SIG[k][0]}</span>`).join('')}<span><i class="mk-leg"></i>tem apontamento</span><span>⇄ troca</span></div>
     <p class="dica">Clique num dia para marcar plantão, extra, folga, férias, troca ou turno diferente.</p></div>
   ${pend.length ? `<div class="cartao" style="margin-top:14px"><h3>Trocas esperando compensação</h3><ul class="lista">${pend.map(t => `<li>⇄ <span><b>${fData(t.data)}</b>: ${esc(nome1(C(t.entra_id)))} trabalhou no lugar de ${esc(nome1(C(t.sai_id)))} — falta ${esc(nome1(C(t.sai_id)))} devolver um plantão.</span><button class="btn peq dir" data-comp="${t.id}">Compensar</button></li>`).join('')}</ul></div>` : ''}`);
   $('#e-ap').onchange = e => { escAp = e.target.checked; rota(); };
@@ -208,9 +208,9 @@ function dlgDia(c, ym, d) {
   abreDialogo(`<h2>${esc(nomeBonito(c.nome))}</h2>
     <p class="dica" style="margin:-8px 0 12px">${DSEM[w]}, ${fData(data)}${f ? ` · <b>${esc(f.nome)}</b>` : ''} · hoje na escala: <b>${SIG[pl]?.[0] || 'não trabalha'}</b>${r?.turno ? ' · turno ' + esc(r.turno) : ''}${r?.troca_id ? ' · (troca)' : ''}</p>
     ${aps.length ? `<div class="alerta-box">⚑ Apontamentos neste dia: ${aps.map(a => `<b>${SIG[a.tipo][0]}</b>${a.motivo ? ' – ' + esc(a.motivo) : ''}`).join('; ')}</div>` : ''}
+    <p class="dica" style="margin:-4px 0 10px">A escala é só o planejado (plantões, folgas, férias e trocas). <b>Plantão ou dia extra</b>, faltas e atrasos são lançados em <b>Apontamentos</b> (botão ⚑ abaixo).</p>
     <div class="opcoes">
       ${op('P', 'Plantão', 'marca que trabalha neste dia')}
-      ${op('E', 'Plantão extra', 'dia a mais, entra no fechamento')}
       ${op('X', 'Folga', 'tira o plantão deste dia')}
       ${op('FE', 'Férias', 'pode repetir por vários dias')}
       ${op('AF', 'Afastamento', 'pode repetir por vários dias')}
@@ -219,22 +219,18 @@ function dlgDia(c, ym, d) {
       ${op('VOLTA', 'Voltar ao padrão', r?.troca_id ? 'desfaz a troca' : 'apaga a marcação deste dia')}
     </div>
     <div class="form" id="campos" style="margin-top:12px">
-      <div class="c3 so-P so-E">${campo('Turno', 'tp', r?.turno || E.turnoDia(c, ym, d) || '', { cls: 'c6', extra: 'list="turnos-dl" placeholder="7h–19h"' })}<datalist id="turnos-dl">${[...TURNOS_CUID, ...new Set(S.colab.map(k => k.turno).filter(Boolean))].filter((x, i, a) => a.indexOf(x) === i).map(t => `<option value="${esc(t)}">`).join('')}</datalist></div>
-      <div class="c2 so-E">${campo('Horas do extra', 'h', fH(r?.horas ?? EQ().R.hPl), { cls: 'c6', extra: 'placeholder="12 ou 6:30"' })}</div>
-      <div class="c4 so-E">${campo('Motivo / observação', 'mot', r?.motivo || '', { cls: 'c6' })}</div>
-      <div class="c3 so-E">${campo('No lugar de (opcional)', 'lug', r?.no_lugar_de || '', { cls: 'c6', opcoes: [['', '—'], ...colegas.map(k => [k.id, nomeBonito(k.nome)])] })}</div>
+      <div class="c3 so-P">${campo('Turno', 'tp', r?.turno || E.turnoDia(c, ym, d) || '', { cls: 'c6', extra: 'list="turnos-dl" placeholder="7h–19h"' })}<datalist id="turnos-dl">${[...TURNOS_CUID, ...new Set(S.colab.map(k => k.turno).filter(Boolean))].filter((x, i, a) => a.indexOf(x) === i).map(t => `<option value="${esc(t)}">`).join('')}</datalist></div>
       <div class="c3 so-FE so-AF">${campo('Repetir pelos próximos dias', 'rep', '0', { tipo: 'number', cls: 'c6', extra: 'min="0" max="60"' })}</div>
       <div class="c6 so-TR">${campo(trab ? 'Quem vai trabalhar no lugar' : 'No lugar de quem', 'outro', '', { cls: 'c6', opcoes: [['', 'Escolha…'], ...colegas.map(k => [k.id, nomeBonito(k.nome) + (Regras.trabalha(E.plano(k, ym, d)) ? ' (trabalha neste dia)' : '')])] })}</div>
       <div class="c3 so-T">${campo('Turno', 'turno', r?.turno || '', { cls: 'c6', extra: 'placeholder="7h–19h"' })}</div>
       ${f && c.tipo === 'CLT' && c.padrao !== '10' ? `<div class="c6"><label><input type="checkbox" name="fc" ${r?.extras?.fc ? 'checked' : ''} style="width:auto"> Feriado trabalhado como dia comum (não conta como extra)</label></div>` : ''}
     </div>
-    <div class="rodape-form"><a class="btn" href="#/apontamentos/${ym}" id="d-ap" style="margin-right:auto">⚑ Registrar apontamento</a><button class="btn" data-fechar>Cancelar</button><button class="btn principal" type="submit">Salvar</button></div>`, async fm => {
+    <div class="rodape-form"><a class="btn" href="#/apontamentos/${ym}" id="d-ap" style="margin-right:auto">⚑ ${trab ? 'Registrar apontamento' : 'Lançar plantão extra'}</a><button class="btn" data-fechar>Cancelar</button><button class="btn principal" type="submit">Salvar</button></div>`, async fm => {
     const acao = fm.acao;
     const fc = fm.fc != null && fm.fc !== (r?.extras?.fc ? true : false);
     if (acao == null && fc) { await gravaChave('escala', { colaborador_id: c.id, data }, { codigo: r?.codigo || 'OBS', extras: { ...(r?.extras || {}), fc: fm.fc ? 1 : undefined } }); aviso('Salvo.'); rota(); return; }
     if (acao == null) { aviso('Escolha o que fazer neste dia.', true); return false; }
     if (acao === 'VOLTA') { if (r?.troca_id) await desfazTroca(r.troca_id); else await setPlano(c.id, data, ''); }
-    else if (acao === 'E') await setPlano(c.id, data, 'E', { horas: parseH(fm.h), motivo: fm.mot, no_lugar_de: fm.lug, turno: fm.tp || r?.turno || null });
     else if (acao === 'P') await setPlano(c.id, data, 'P', { turno: fm.tp || r?.turno || null });
     else if (acao === 'T') { if (!fm.turno) { aviso('Informe o turno.', true); return false; } await gravaChave('escala', { colaborador_id: c.id, data }, { codigo: r?.codigo || 'OBS', turno: fm.turno }); }
     else if (acao === 'TR') {
@@ -253,7 +249,7 @@ function dlgDia(c, ym, d) {
   const f2 = $('#dlg-form');
   const mostra = () => { const v = f2.querySelector('input[name=acao]:checked')?.value; $$('#campos [class*="so-"]', f2).forEach(el => el.style.display = el.className.split(' ').some(k => k === 'so-' + v) ? '' : 'none'); };
   $$('input[name=acao]', f2).forEach(i => i.onchange = mostra); mostra();
-  $('#d-ap').onclick = e => { e.preventDefault(); $('#dlg').close(); dlgApont(null, { colaborador_id: c.id, data }); };
+  $('#d-ap').onclick = e => { e.preventDefault(); $('#dlg').close(); dlgApont(null, { colaborador_id: c.id, data, tipo: trab ? 'FI' : 'E' }); };
 }
 function dlgCompensa(t) {
   const E = EQ(), sai = C(t.sai_id), entra = C(t.entra_id), op = [];
@@ -287,22 +283,23 @@ function vApontamentos(ymP) {
   const ym = ymOk(ymP), E = EQ();
   const L = S.apont.filter(a => yms(a.data) === ym && (!apFiltro.p || a.colaborador_id === apFiltro.p) && (!apFiltro.t || a.tipo === apFiltro.t))
     .sort((a, b) => a.data.localeCompare(b.data) || (C(a.colaborador_id)?.nome || '').localeCompare(C(b.colaborador_id)?.nome || ''));
-  const extras = S.escala.filter(r => yms(r.data) === ym && r.codigo === 'E' && (!apFiltro.p || r.colaborador_id === apFiltro.p)).sort((a, b) => a.data.localeCompare(b.data));
+  const extras = S.apont.filter(a => yms(a.data) === ym && a.tipo === 'E' && (!apFiltro.p || a.colaborador_id === apFiltro.p)).sort((a, b) => a.data.localeCompare(b.data));
+  const hExtras = extras.reduce((t, a) => t + E.hExtraAp(a), 0);
   const cont = {}; S.apont.filter(a => yms(a.data) === ym).forEach(a => cont[a.tipo] = (cont[a.tipo] || 0) + 1);
   const pessoas = S.colab.filter(c => c.ativo || S.apont.some(a => a.colaborador_id === c.id && yms(a.data) === ym)).sort((a, b) => a.nome.localeCompare(b.nome));
-  tela(`<div class="cabeca"><div><h1>Apontamentos</h1><p><b>${ymNomeE(ym)}</b> · o que aconteceu de verdade: faltas, atestados, atrasos, abandonos e extras que não aconteceram. Não mexe na escala.</p></div>
+  tela(`<div class="cabeca"><div><h1>Apontamentos</h1><p><b>${ymNomeE(ym)}</b> · o que aconteceu de verdade: plantões e dias extras, faltas, atestados, atrasos e abandonos. Não mexe na escala.</p></div>
     <div class="acoes"><a class="btn" href="#/apontamentos/${Regras.addM(ym, -1)}">← ${MESES[+Regras.addM(ym, -1).slice(5) - 1]}</a><a class="btn" href="#/apontamentos/${Regras.addM(ym, 1)}">${MESES[+Regras.addM(ym, 1).slice(5) - 1]} →</a><button class="btn principal" id="a-novo">+ Novo apontamento</button></div></div>
-  <div class="grade g4" style="margin-bottom:14px">${['FI', 'FJ', 'AT', 'AB'].map(k => `<div class="kpi ${k === 'FI' || k === 'AB' ? (cont[k] ? 'alerta' : '') : ''}"><b>${cont[k] || 0}</b><span>${SIG[k][0]}</span></div>`).join('')}</div>
+  <div class="grade" style="margin-bottom:14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px"><div class="kpi"><b>${cont.E || 0}</b><span>Plantões / dias extras${hExtras ? ' · ' + fH(hExtras) + 'h' : ''}</span></div>${['FI', 'FJ', 'AT', 'AB'].map(k => `<div class="kpi ${k === 'FI' || k === 'AB' ? (cont[k] ? 'alerta' : '') : ''}"><b>${cont[k] || 0}</b><span>${SIG[k][0]}</span></div>`).join('')}</div>
   <div class="filtros"><select id="a-p" aria-label="Colaborador"><option value="">Todos os colaboradores</option>${pessoas.map(c => `<option value="${c.id}" ${apFiltro.p === c.id ? 'selected' : ''}>${esc(nomeBonito(c.nome))}</option>`).join('')}</select>
     <select id="a-t" aria-label="Tipo"><option value="">Todos os tipos</option>${TIPOS_AP.map(k => `<option value="${k}" ${apFiltro.t === k ? 'selected' : ''}>${SIG[k][0]}</option>`).join('')}</select></div>
   <div class="cartao"><div class="rolagem"><table class="tab"><thead><tr><th>Dia</th><th>Colaborador</th><th>O quê</th><th class="num">Horas</th><th>Motivo</th><th>Quem anotou</th><th>Escala do dia</th></tr></thead><tbody>
   ${L.map(a => { const c = C(a.colaborador_id), d = +a.data.slice(8), x = a.extras || {};
     return `<tr class="click" data-a="${a.id}"><td>${DSEM[Regras.diaSemana(ym, d)]} ${fData(a.data).slice(0, 5)}</td><td>${esc(nomeBonito(c?.nome))}</td><td><span class="selo ${SIG[a.tipo][1]}">${SIG[a.tipo][0]}</span>${x.nd ? ' <small>não desconta</small>' : ''}${x.nb ? ' <small>mantém bônus</small>' : ''}${x.dec ? ' <small>⚖ doutora decide</small>' : ''}</td>
-      <td class="num">${fH(a.horas)}</td><td>${esc(a.motivo || '')}</td><td>${esc(a.quem || '')}</td><td>${c && a.tipo !== 'HX' ? (SIG[E.plano(c, ym, d)]?.[0] || 'não trabalharia') : '—'}</td></tr>`; }).join('') || '<tr><td colspan="7" class="vazio">Nenhum apontamento neste mês.</td></tr>'}
+      <td class="num">${fH(a.horas)}${a.tipo === 'E' && a.horas != null && !x.liq ? `<small class="d">conta ${fH(E.hExtraAp(a))}h</small>` : ''}</td><td>${esc(a.motivo || '')}${a.tipo === 'E' && x.lug ? `<small class="d">no lugar de ${esc(nome1(C(x.lug)))}</small>` : ''}</td><td>${esc(a.quem || '')}</td><td>${c && a.tipo !== 'HX' ? (SIG[E.plano(c, ym, d)]?.[0] || 'não trabalharia') : '—'}</td></tr>`; }).join('') || '<tr><td colspan="7" class="vazio">Nenhum apontamento neste mês.</td></tr>'}
   </tbody></table></div><p class="dica">Clique numa linha para corrigir ou apagar.</p></div>
-  <div class="cartao" style="margin-top:14px"><h3>Plantões extras marcados na escala (${extras.length})</h3>
-    <p class="dica" style="margin-top:-6px">Vêm da escala. Se alguém não foi, registre "Não foi no extra".</p>
-    <ul class="lista">${extras.map(r => `<li><b>${fData(r.data).slice(0, 5)}</b> ${esc(nomeBonito(C(r.colaborador_id)?.nome))}<span class="dir">${fH(r.horas ?? E.R.hPl)}h (conta ${fH(E.hLiq(r.horas))}h)${r.motivo ? ' · ' + esc(r.motivo) : ''}${r.no_lugar_de ? ' · no lugar de ' + esc(nome1(C(r.no_lugar_de))) : ''}</span></li>`).join('') || '<li class="vazio">Nenhum.</li>'}</ul></div>`);
+  <div class="cartao" style="margin-top:14px"><h3>Plantões e dias extras do mês (${extras.length}${hExtras ? ' · ' + fH(hExtras) + 'h que contam' : ''})</h3>
+    <p class="dica" style="margin-top:-6px">Lançados aqui em Apontamentos (tipo "Plantão / dia extra"). Plantão de 12h conta 11h (desconta 1h de almoço). Se a pessoa não foi, é só apagar o extra.</p>
+    <ul class="lista">${extras.map(a => { const x = a.extras || {}; return `<li><b>${fData(a.data).slice(0, 5)}</b> ${esc(nomeBonito(C(a.colaborador_id)?.nome))}<span class="dir">${fH(a.horas ?? E.R.hPl)}h${x.liq ? '' : ` (conta ${fH(E.hExtraAp(a))}h)`}${a.motivo ? ' · ' + esc(a.motivo) : ''}${x.lug ? ' · no lugar de ' + esc(nome1(C(x.lug))) : ''}</span></li>`; }).join('') || '<li class="vazio">Nenhum.</li>'}</ul></div>`);
   $('#a-p').onchange = e => { apFiltro.p = e.target.value; rota(); };
   $('#a-t').onchange = e => { apFiltro.t = e.target.value; rota(); };
   $('#a-novo').onclick = () => dlgApont(null, { data: ym === ymHoje() ? hojeISO() : ym + '-01' });
@@ -314,22 +311,24 @@ function dlgApont(a, pre = {}) {
   abreDialogo(`<h2>${a ? 'Corrigir apontamento' : 'Novo apontamento'}</h2><div class="form">
     ${campo('Colaborador', 'colaborador_id', v.colaborador_id, { cls: 'c4', obrig: true, opcoes: [['', 'Escolha…'], ...pessoas.map(c => [c.id, nomeBonito(c.nome)])] })}
     ${campo('Dia', 'data', v.data, { tipo: 'date', cls: 'c2', obrig: true })}
-    ${campo('O que aconteceu', 'tipo', v.tipo || 'FI', { cls: 'c3', opcoes: TIPOS_AP.map(k => [k, SIG[k][0]]) })}
-    ${campo('Horas (atraso, abandono ou extra)', 'h', fH(v.horas), { cls: 'c3', extra: 'placeholder="0:40"' })}
+    ${campo('O que aconteceu', 'tipo', v.tipo || 'FI', { cls: 'c3', opcoes: [...TIPOS_AP, ...(v.tipo && !TIPOS_AP.includes(v.tipo) ? [v.tipo] : [])].map(k => [k, SIG[k][0]]) })}
+    ${campo('Horas (atraso, abandono ou plantão extra)', 'h', fH(v.horas ?? (v.tipo === 'E' ? EQ().R.hPl : null)), { cls: 'c3', extra: 'placeholder="0:40 ou 12"' })}
+    <div class="c3 so-tE">${campo('No lugar de (opcional)', 'lug', x.lug || pre.lug || '', { cls: 'c6', opcoes: [['', '—'], ...pessoas.filter(c => c.id !== v.colaborador_id).map(c => [c.id, nomeBonito(c.nome)])] })}</div>
     ${campo('Motivo', 'motivo', v.motivo, { cls: 'c6' })}
     ${campo('Quem anotou', 'quem', quemOutro ? 'Outro' : (v.quem || 'Paula'), { cls: 'c3', opcoes: QUEM })}
     ${campo('Nome (se outro)', 'quem2', quemOutro ? v.quem : '', { cls: 'c3' })}
-    <div class="c6 chks"><label><input type="checkbox" name="nd" ${x.nd ? 'checked' : ''} style="width:auto"> Não descontar no pagamento</label>
+    <div class="c6 chks so-tF"><label><input type="checkbox" name="nd" ${x.nd ? 'checked' : ''} style="width:auto"> Não descontar no pagamento</label>
       <label><input type="checkbox" name="nb" ${x.nb ? 'checked' : ''} style="width:auto"> Não tirar o bônus</label>
       <label><input type="checkbox" name="dec" ${x.dec ? 'checked' : ''} style="width:auto"> ⚖ Para a doutora decidir</label></div></div>
     <p class="dica" id="ap-aviso"></p>
     <div class="rodape-form">${a ? '<button class="btn perigo" id="ap-apaga" style="margin-right:auto">Apagar</button>' : ''}<button class="btn" data-fechar>Cancelar</button><button class="btn principal" type="submit">Salvar</button></div>`, async f => {
-    const h = parseH(f.h);
+    let h = parseH(f.h);
+    if (f.tipo === 'E' && h == null) h = EQ().R.hPl;
     if (['AT', 'AB', 'HX'].includes(f.tipo) && h == null) { aviso(f.tipo === 'HX' ? 'Informe as horas extras (ex.: 11:00).' : 'Informe quanto tempo (ex.: 0:40 ou 1:00).', true); return false; }
     const outro = S.apont.find(z => z.id !== a?.id && z.colaborador_id === f.colaborador_id && z.data === f.data && Regras.APONT_DIA.includes(z.tipo));
     if (outro && Regras.APONT_DIA.includes(f.tipo)) { aviso(`Já existe "${SIG[outro.tipo][0]}" para essa pessoa nesse dia. Corrija o que já existe.`, true); return false; }
-    const ex = {}; if (f.nd) ex.nd = 1; if (f.nb && f.tipo !== 'AT') ex.nb = 1; if (f.dec) ex.dec = 1;
-    const d = { colaborador_id: f.colaborador_id, data: f.data, tipo: f.tipo, horas: h, motivo: f.motivo, quem: f.quem === 'Outro' ? (f.quem2 || 'Outro') : f.quem, extras: { ...(a?.extras || {}), nd: undefined, nb: undefined, dec: undefined, ...ex } };
+    const ex = {}; if (f.tipo !== 'E') { if (f.nd) ex.nd = 1; if (f.nb && f.tipo !== 'AT') ex.nb = 1; if (f.dec) ex.dec = 1; } else if (f.lug) ex.lug = f.lug;
+    const d = { colaborador_id: f.colaborador_id, data: f.data, tipo: f.tipo, horas: h, motivo: f.motivo, quem: f.quem === 'Outro' ? (f.quem2 || 'Outro') : f.quem, extras: { ...(a?.extras || {}), nd: undefined, nb: undefined, dec: undefined, lug: undefined, ...ex } };
     Object.keys(d.extras).forEach(k => d.extras[k] === undefined && delete d.extras[k]);
     if (a) await grava('apont', 'update', d, { id: a.id }); else await grava('apont', 'insert', { ...d, registrado_em: hojeISO() });
     aviso('Apontamento salvo.'); location.hash = `#/apontamentos/${yms(f.data)}`; rota();
@@ -338,8 +337,10 @@ function dlgApont(a, pre = {}) {
   const confere = () => { const cid = $('#f_colaborador_id', f2).value, dt = $('#f_data', f2).value, t = $('#f_tipo', f2).value, c = C(cid); let m = '';
     if (c && /^\d{4}-\d{2}-\d{2}$/.test(dt)) { const pl = EQ().plano(c, yms(dt), +dt.slice(8));
       if (['FI', 'FJ', 'AT', 'AB'].includes(t) && !Regras.trabalha(pl)) m = `⚠ Pela escala, ${nome1(c)} não trabalharia neste dia (${SIG[pl]?.[0] || 'sem plantão'}).`;
-      if (t === 'NE' && pl !== 'E') m = `⚠ Não há plantão extra marcado na escala para ${nome1(c)} neste dia.`; }
-    $('#ap-aviso', f2).textContent = m; };
+      if (t === 'E' && Regras.trabalha(pl)) m = `⚠ Pela escala, ${nome1(c)} já trabalha neste dia. Confirme que é um plantão a mais (ex.: dobra).`; }
+    $('#ap-aviso', f2).textContent = m;
+    $$('.so-tE', f2).forEach(x => x.style.display = t === 'E' ? '' : 'none'); $$('.so-tF', f2).forEach(x => x.style.display = t === 'E' ? 'none' : '');
+    const hh = $('[name=h]', f2); if (hh && t === 'E' && !hh.value) hh.value = fH(EQ().R.hPl); };
   ['f_colaborador_id', 'f_data', 'f_tipo'].forEach(i => $('#' + i, f2).addEventListener('change', confere)); confere();
   if (a) $('#ap-apaga', f2).onclick = async e => { e.preventDefault(); if (!confirm('Apagar este apontamento?')) return;
     try { await grava('apont', 'delete', null, { id: a.id }); $('#dlg').close(); aviso('Apontamento apagado.'); rota(); } catch (er) { erroBanco(er); } };

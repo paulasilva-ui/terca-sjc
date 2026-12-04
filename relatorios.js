@@ -36,6 +36,7 @@ function docRH(ymT) {
       det.push([d, c.nome, au ? (E.horasTrab(E.turnoDia(c, ymT, d)) ?? E.R.hPl) : E.hLiq(x.h),
         au ? `🎌 Feriado (${f.nome}) · trabalhou no plantão da escala (${E.turnoDia(c, ymT, d)})` : [x.mot || '', lg && !(x.mot || '').toLowerCase().includes(nome1(lg).toLowerCase()) ? 'no lugar de ' + nome1(lg) : '', f && f.tipo !== 'PF' ? `🎌 feriado (${f.nome})` : ''].filter(Boolean).join(' · ')]);
     }
+    for (const [d, hx, m, lug] of s.xE) { const lg = lug && C(lug), f = E.feriado(ymT, d); det.push([d, c.nome, hx, [m || 'Plantão / dia extra', lg && !(m || '').toLowerCase().includes(nome1(lg).toLowerCase()) ? 'no lugar de ' + nome1(lg) : '', f && f.tipo !== 'PF' ? `🎌 feriado (${f.nome})` : ''].filter(Boolean).join(' · ')]); }
     for (const [d, hx, m] of s.dX) det.push([d, c.nome, hx, 'Ajuste de horas extras' + (m ? ' · ' + m : '')]);
     for (const [d, k] of s.dF) { const x = E.info(c, ymT, d); oc.push([d, c.nome, NOMES_AP[k], (k === 'AT' || k === 'AB') ? (x.h != null ? fH(x.h) : 'a informar') : '—', [x.mot || '', x.nd ? 'não descontar' : '', x.dec ? 'aguardando decisão da doutora' : ''].filter(Boolean).join(' · ')]); }
     const dl = a => a.length ? a.length + ' (dia' + (a.length > 1 ? 's ' : ' ') + a.join(', ') + ')' : '—';
@@ -48,7 +49,7 @@ function docRH(ymT) {
   if (det.length) { det.sort((a, b) => a[0] - b[0] || a[1].localeCompare(b[1])); h += `<h2>Detalhe das horas extras</h2><table><tr><th>Data</th><th>Funcionário</th><th class="n">Horas</th><th>Motivo</th></tr>${det.map(([d, nm, hr, m]) => `<tr><td>${dmy(ymT, d)}</td><td>${esc(nomeBonito(nm))}</td><td class="n">${fH(hr)}</td><td>${esc(m) || '—'}</td></tr>`).join('')}</table>`; }
   if (oc.length) { oc.sort((a, b) => a[0] - b[0] || a[1].localeCompare(b[1])); h += `<h2>Detalhe das faltas, atrasos e abandonos</h2><table><tr><th>Data</th><th>Funcionário</th><th>Ocorrência</th><th class="n">Horas</th><th>Observação</th></tr>${oc.map(([d, nm, t, hr, m]) => `<tr><td>${dmy(ymT, d)}</td><td>${esc(nomeBonito(nm))}</td><td>${t}</td><td class="n">${hr}</td><td>${esc(m) || '—'}</td></tr>`).join('')}</table>`; }
   if (!tE && !tH && !tF) h += `<div class="al">Nenhuma hora extra ou falta lançada em ${ymNomeE(ymT)}.</div>`;
-  h += `<div class="ass"><div>Gestora da unidade</div><div>Recebido por (RH / contabilidade)</div></div><div class="ft">Gerado pelo sistema da Terça da Serra a partir da escala e dos apontamentos do mês. Plantão extra padrão = ${fH(E.R.hPl)}h, contadas ${fH(E.hLiq(E.R.hPl))}h (desconta ${fH(E.R.intervalo ?? 1)}h de almoço).</div>`;
+  h += `<div class="ass"><div>Gestora da unidade</div><div>Recebido por (RH / contabilidade)</div></div><div class="ft">Gerado pelo sistema da Terça da Serra a partir da escala e dos apontamentos do mês (plantões extras lançados em Apontamentos). Plantão extra padrão = ${fH(E.R.hPl)}h, contadas ${fH(E.hLiq(E.R.hPl))}h (desconta ${fH(E.R.intervalo ?? 1)}h de almoço).</div>`;
   return ['Apontamentos RH - ' + ymTit(ymT), h];
 }
 function docDra(ymT) {
@@ -100,7 +101,7 @@ function itensRecibo(c, ymT) {
   if (l.vt) it.push([`Vale-transporte de ${ymNomeE(ymP)}` + (!l.vtM && a.vtTxt.includes('dias') ? ` (${a.vtTxt.replace(' na escala de ' + ymNomeE(ymP), '')})` : ''), l.vt]);
   const fixo = +c.adicional_fixo || 0, ext = vd * s.E;
   if (l.adic) { let resto = l.adic;
-    if (s.E && ext && resto >= ext - 0.005) { it.push([`Vale-transporte de ${s.E} dia${s.E > 1 ? 's' : ''} trabalhado${s.E > 1 ? 's' : ''} além da escala em ${ymNomeE(ymT)} (${dl(s.dE)})`, ext]); resto = Regras.r2(resto - ext); }
+    if (s.E && ext && resto >= ext - 0.005) { it.push([`Vale-transporte de ${s.E} dia${s.E > 1 ? 's' : ''} trabalhado${s.E > 1 ? 's' : ''} além da escala em ${ymNomeE(ymT)} (${dl(s.dEall)})`, ext]); resto = Regras.r2(resto - ext); }
     if (fixo && resto >= fixo - 0.005) { it.push(['Ajuda de custo', fixo]); resto = Regras.r2(resto - fixo); }
     if (Math.abs(resto) > 0.005) it.push(['Outros valores', resto]); }
   if (l.cesta) it.push([`Cesta básica (benefício alimentação) – ${ymNomeE(ymT)}`, l.cesta]);

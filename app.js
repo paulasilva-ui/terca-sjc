@@ -228,7 +228,7 @@ function vInicio() {
 function cartaoApontMes() {
   const ym = hojeISO().slice(0, 7), L = S.apont.filter(a => a.data.slice(0, 7) === ym), c = {}; L.forEach(a => c[a.tipo] = (c[a.tipo] || 0) + 1);
   const dec = S.apont.filter(a => a.extras?.dec);
-  return `<div class="cartao"><h3>Apontamentos de ${MESES[+ym.slice(5) - 1]}</h3><div class="dados">${[['FI', 'Faltas sem atestado'], ['FJ', 'Faltas com atestado'], ['AT', 'Atrasos'], ['AB', 'Abandonos'], ['NE', 'Não foi no extra']].map(([k, t]) => `<div><span>${t}</span><b>${c[k] || 0}</b></div>`).join('')}</div>
+  return `<div class="cartao"><h3>Apontamentos de ${MESES[+ym.slice(5) - 1]}</h3><div class="dados">${[['FI', 'Faltas sem atestado'], ['FJ', 'Faltas com atestado'], ['AT', 'Atrasos'], ['AB', 'Abandonos'], ['E', 'Plantões extras']].map(([k, t]) => `<div><span>${t}</span><b>${c[k] || 0}</b></div>`).join('')}</div>
     ${dec.length ? `<p class="dica">⚖ ${dec.length} caso(s) esperando a decisão da doutora.</p>` : ''}<p style="margin:8px 0 0"><a href="#/apontamentos/${ym}">Ver apontamentos →</a> · <a href="#/fechamento/${ym}">Fechamento →</a></p></div>`;
 }
 
