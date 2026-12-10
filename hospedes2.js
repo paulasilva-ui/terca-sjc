@@ -110,26 +110,26 @@ function quando(s) {
   return 'avencer';
 }
 function msgLembrete(h, s, ref) {
-  const r = respPrincipal(h.id), c = contratoDe(h.id) || {};
-  const pn = (r?.nome ? nomeBonito(r.nome).split(' ')[0] : '');
+  const c = contratoDe(h.id) || {};
   const trat = h.sexo === 'Masculino' ? 'do Sr. ' : h.sexo === 'Feminino' ? 'da Sra. ' : 'de ';
   const hosp = trat + nomeBonito(h.nome).split(' ')[0], mes = MESES[+ref.slice(5, 7) - 1];
   const valor = fMoeda(s.falta || s.prev), venc = fData(s.venc);
   const pag = c.forma_pagamento === 'Boleto' ? 'O pagamento pode ser feito pelo boleto enviado.' : `Pix: ${c.conta === 'PF' ? PIX_PF : PIX_PJ}.`;
-  const oi = `Olá${pn ? ', ' + pn : ''}! Tudo bem?`;
+  const oi = 'Olá, familiares! Tudo bem? Aqui é a Paula.';
   const q = quando(s);
-  let t;
-  if (q === 'atrasado') t = `${oi}\n\nAqui é a Paula, do Terça da Serra São José dos Campos. Ainda não identificamos o pagamento da mensalidade de ${mes} ${hosp}, no valor de ${valor}, com vencimento em ${venc}.\n\n${pag}\n\nSe o pagamento já foi feito, por favor nos envie o comprovante para darmos baixa. Qualquer dúvida, estou à disposição. Obrigada!`;
-  else t = `${oi}\n\nAqui é a Paula, do Terça da Serra São José dos Campos. Passando para lembrar que a mensalidade de ${mes} ${hosp}, no valor de ${valor}, vence ${q === 'hoje' ? `hoje (${venc})` : q === 'amanha' ? `amanhã (${venc})` : `em ${venc}`}.\n\n${pag}\n\nDepois do pagamento, por favor nos envie o comprovante. Obrigada!`;
-  return t;
+  if (q === 'atrasado') return `${oi}\n\nAinda não identificamos o pagamento da mensalidade de ${mes} ${hosp}, no valor de ${valor}, com vencimento em ${venc}.\n\n${pag}\n\nSe o pagamento já foi feito, por favor nos enviem o comprovante para darmos baixa. Qualquer dúvida, estou à disposição. Obrigada!`;
+  return `${oi}\n\nPassando para lembrar que a mensalidade de ${mes} ${hosp}, no valor de ${valor}, vence ${q === 'hoje' ? `hoje (${venc})` : q === 'amanha' ? `amanhã (${venc})` : `em ${venc}`}.\n\n${pag}\n\nDepois do pagamento, por favor nos enviem o comprovante. Obrigada!`;
 }
 function botaoWA(h, s, ref) {
   if (!['aberto', 'atrasado', 'parcial'].includes(s.st)) return '';
-  const r = respPrincipal(h.id), f = foneWA(r?.telefone);
-  if (!f) return `<span class="wa-btn off" title="Sem telefone cadastrado">${WA_ICO}</span>`;
-  const url = `https://wa.me/${f}?text=${encodeURIComponent(msgLembrete(h, s, ref))}`;
   const q = quando(s), tit = { atrasado: 'Cobrar pagamento atrasado', hoje: 'Lembrar: vence hoje', amanha: 'Lembrar: vence amanhã', avencer: 'Mandar lembrete' }[q];
-  return `<a class="wa-btn ${q}" href="${url}" target="_blank" rel="noopener" title="${tit} · ${esc(r.nome || '')}" data-wa>${WA_ICO}</a>`;
+  return `<button type="button" class="wa-btn ${q}" title="${tit}: copia a mensagem para colar no grupo da família" data-wa="${h.id}">${WA_ICO}</button>`;
+}
+async function copiaLembrete(h, ref) {
+  const t = msgLembrete(h, situacao(h, ref), ref);
+  try { await navigator.clipboard.writeText(t); }
+  catch (e) { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
+  aviso(`Mensagem copiada! Abra o grupo da família de ${nomeBonito(h.nome).split(' ')[0]} no WhatsApp e cole (Ctrl+V).`);
 }
 
 // ---------- MENSALIDADES ----------
@@ -163,12 +163,11 @@ function vFinanceiro(mesParam) {
       <td class="num"><b>${fMoeda(s.prev)}</b></td><td class="num">${s.pago ? fMoeda(s.pago) : '—'}</td><td>${fData(s.ult)}</td><td>${esc(l ? [l.forma, l.numero_documento].filter(Boolean).join(' · ') : (contratoDe(h.id)?.forma_pagamento || ''))}</td>
       <td class="num">${s.juros ? '+ ' + fMoeda(s.juros) : e ? `<span style="color:var(--atr)" title="Multa 2% + juros 1% ao mês até hoje">${fMoeda(e.total)} a cobrar</span>` : '—'}</td></tr>`; }).join('') || '<tr><td colspan="10" class="vazio">Ninguém.</td></tr>'}
   </tbody></table></div>
-  <p class="dica">Vencimento em fim de semana passa para a segunda-feira (cláusula 7.II). Encargos por atraso: multa de 2% + juros de 1% ao mês, proporcional aos dias (cláusula 7.III). Feriados não são considerados automaticamente. Clique na linha para registrar ou corrigir o pagamento. O botão verde do WhatsApp abre a conversa com o responsável principal e a mensagem de lembrete já escrita: é só conferir e enviar.</p></div>`);
+  <p class="dica">Vencimento em fim de semana passa para a segunda-feira (cláusula 7.II). Encargos por atraso: multa de 2% + juros de 1% ao mês, proporcional aos dias (cláusula 7.III). Feriados não são considerados automaticamente. Clique na linha para registrar ou corrigir o pagamento. O botão verde do WhatsApp copia a mensagem de lembrete já pronta: abra o grupo da família no WhatsApp e cole (Ctrl+V).</p></div>`);
   $('#f-busca').oninput = e => { finBusca = e.target.value; const p = e.target.selectionStart; rota(); const i = $('#f-busca'); i.focus(); i.setSelectionRange(p, p); };
   $$('[data-f13]').forEach(b => b.onclick = () => { fin13 = b.dataset.f13; rota(); });
   $$('[data-sit]').forEach(b => b.onclick = () => { finSit = b.dataset.sit; rota(); });
-  $$('[data-wa]').forEach(a => a.onclick = e => e.stopPropagation());
-  $$('.wa-btn.off').forEach(a => a.onclick = e => { e.stopPropagation(); aviso('Esse hóspede não tem responsável com telefone cadastrado.', true); });
+  $$('[data-wa]').forEach(b => b.onclick = e => { e.stopPropagation(); copiaLembrete(H(b.dataset.wa), ref); });
   $$('tr[data-h]').forEach(tr => tr.onclick = () => {
     const h = H(tr.dataset.h), l = tr.dataset.l ? S.lanc.find(x => x.id === tr.dataset.l) : null, s = situacao(h, ref);
     if (l && s.falta < 1) editaLanc(h, l); else { editaLanc(h, null); const r = $('#f_ref'); if (r) r.value = ym; const v = $('#f_valor'); if (v && s.falta) v.value = r2h(s.falta); }
