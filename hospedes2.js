@@ -94,14 +94,54 @@ const subnav = (atual, ym) => `<nav class="abas" style="margin-top:-4px">${[['fi
 const ymDe = p => (p && /^\d{4}-\d{2}$/.test(p)) ? p : hojeISO().slice(0, 7);
 const noMes = ref => S.hosp.filter(h => !(h.admissao && h.admissao.slice(0, 7) > ref.slice(0, 7)) && !(h.status === 'saiu' && (!h.saida_data || h.saida_data.slice(0, 7) < ref.slice(0, 7))));
 
+// ---------- LEMBRETE POR WHATSAPP ----------
+const PIX_PJ = 'CNPJ 45.875.136/0001-83 (Galibert Aquino Instituição para Idosos)';
+const PIX_PF = '(11) 96886-7102 (Rebeca Franca de Aquino)';
+const WA_ICO = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.4-3c-.3-.4.3-.4.7-1.4.1-.2 0-.3 0-.4l-.8-1.9c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .1-1.2c0-.1-.2-.2-.4-.3z"/></svg>';
+const amanhaISO = () => { const d = new Date(); d.setDate(d.getDate() + 1); return isoD(d); };
+function foneWA(t) {
+  if (!t) return null; const intl = String(t).trim().startsWith('+'); let d = String(t).replace(/\D/g, '');
+  if (!d) return null; if (!intl && !d.startsWith('55')) d = '55' + d; return d.length >= 12 ? d : null;
+}
+function quando(s) {
+  if (s.st === 'atrasado' || s.st === 'parcial' && s.venc && hojeISO() > s.venc) return 'atrasado';
+  if (s.venc === hojeISO()) return 'hoje';
+  if (s.venc === amanhaISO()) return 'amanha';
+  return 'avencer';
+}
+function msgLembrete(h, s, ref) {
+  const r = respPrincipal(h.id), c = contratoDe(h.id) || {};
+  const pn = (r?.nome ? nomeBonito(r.nome).split(' ')[0] : '');
+  const trat = h.sexo === 'Masculino' ? 'do Sr. ' : h.sexo === 'Feminino' ? 'da Sra. ' : 'de ';
+  const hosp = trat + nomeBonito(h.nome).split(' ')[0], mes = MESES[+ref.slice(5, 7) - 1];
+  const valor = fMoeda(s.falta || s.prev), venc = fData(s.venc);
+  const pag = c.forma_pagamento === 'Boleto' ? 'O pagamento pode ser feito pelo boleto enviado.' : `Pix: ${c.conta === 'PF' ? PIX_PF : PIX_PJ}.`;
+  const oi = `Olá${pn ? ', ' + pn : ''}! Tudo bem?`;
+  const q = quando(s);
+  let t;
+  if (q === 'atrasado') t = `${oi}\n\nAqui é a Paula, do Terça da Serra São José dos Campos. Ainda não identificamos o pagamento da mensalidade de ${mes} ${hosp}, no valor de ${valor}, com vencimento em ${venc}.\n\n${pag}\n\nSe o pagamento já foi feito, por favor nos envie o comprovante para darmos baixa. Qualquer dúvida, estou à disposição. Obrigada!`;
+  else t = `${oi}\n\nAqui é a Paula, do Terça da Serra São José dos Campos. Passando para lembrar que a mensalidade de ${mes} ${hosp}, no valor de ${valor}, vence ${q === 'hoje' ? `hoje (${venc})` : q === 'amanha' ? `amanhã (${venc})` : `em ${venc}`}.\n\n${pag}\n\nDepois do pagamento, por favor nos envie o comprovante. Obrigada!`;
+  return t;
+}
+function botaoWA(h, s, ref) {
+  if (!['aberto', 'atrasado', 'parcial'].includes(s.st)) return '';
+  const r = respPrincipal(h.id), f = foneWA(r?.telefone);
+  if (!f) return `<span class="wa-btn off" title="Sem telefone cadastrado">${WA_ICO}</span>`;
+  const url = `https://wa.me/${f}?text=${encodeURIComponent(msgLembrete(h, s, ref))}`;
+  const q = quando(s), tit = { atrasado: 'Cobrar pagamento atrasado', hoje: 'Lembrar: vence hoje', amanha: 'Lembrar: vence amanhã', avencer: 'Mandar lembrete' }[q];
+  return `<a class="wa-btn ${q}" href="${url}" target="_blank" rel="noopener" title="${tit} · ${esc(r.nome || '')}" data-wa>${WA_ICO}</a>`;
+}
+
 // ---------- MENSALIDADES ----------
-let fin13 = '', finBusca = '';
+let fin13 = '', finBusca = '', finSit = '';
 function vFinanceiro(mesParam) {
   const ym = ymDe(mesParam), ref = ym + '-01';
   let L = noMes(ref).map(h => [h, situacao(h, ref)]).filter(([, s]) => s.st !== 'antes');
   const ordemSt = { atrasado: 0, parcial: 1, aberto: 2, pagoAtraso: 3, pago: 4, var: 5 };
   L.sort((a, b) => ordemSt[a[1].st] - ordemSt[b[1].st] || (a[1].venc || '').localeCompare(b[1].venc || ''));
-  const vis = L.filter(([h]) => (!fin13 || forma13(h.id, ref) === fin13) && (!finBusca || h.nome.toLowerCase().includes(finBusca.toLowerCase())));
+  const L0 = L.filter(([h]) => (!fin13 || forma13(h.id, ref) === fin13) && (!finBusca || h.nome.toLowerCase().includes(finBusca.toLowerCase())));
+  const emAb = s => ['aberto', 'atrasado', 'parcial'].includes(s.st), nSit = k => L0.filter(([, s]) => emAb(s) && quando(s) === k).length;
+  const vis = finSit ? L0.filter(([, s]) => emAb(s) && quando(s) === finSit) : L0;
   const prev = vis.reduce((s, [, x]) => s + (x.prev || 0), 0), pago = vis.reduce((s, [, x]) => s + x.pago, 0), atr = vis.filter(([, x]) => x.st === 'atrasado');
   const falta = Math.max(0, prev - vis.filter(([, x]) => x.prev != null).reduce((s, [, x]) => s + Math.min(x.pago, x.prev), 0));
   const soma = (G, k) => G.reduce((s, [, x]) => s + (x[k] || 0), 0);
@@ -114,17 +154,21 @@ function vFinanceiro(mesParam) {
     <div class="kpi"><b style="color:var(--av)">${fMoeda(falta)}</b><span>falta receber</span></div>
     <div class="kpi ${atr.length ? 'alerta' : ''}"><b>${atr.length}</b><span>em atraso · ${fMoeda(atr.reduce((s, [, x]) => s + x.falta, 0))}</span></div></div>
   <div class="filtros"><input type="search" id="f-busca" placeholder="Procurar hóspede" value="${esc(finBusca)}" aria-label="Procurar">
-    <div class="chips">${[['', 'Todos'], ['diluida', '13ª diluída'], ['dezembro', '13ª em dezembro']].map(([v, t]) => `<button class="chip ${fin13 === v ? 'on' : ''}" data-f13="${v}">${t}</button>`).join('')}</div></div>
+    <div class="chips">${[['', 'Todos'], ['diluida', '13ª diluída'], ['dezembro', '13ª em dezembro']].map(([v, t]) => `<button class="chip ${fin13 === v ? 'on' : ''}" data-f13="${v}">${t}</button>`).join('')}</div>
+    <div class="chips" title="Lembretes por WhatsApp">${[['', 'Todas as situações'], ['amanha', '📲 Vencem amanhã'], ['hoje', 'Vencem hoje'], ['atrasado', 'Atrasados']].map(([v, t]) => `<button class="chip ${finSit === v ? 'on' : ''}" data-sit="${v}">${t}${v ? ` (${nSit(v)})` : ''}</button>`).join('')}</div></div>
   <div class="cartao"><div class="rolagem"><table class="tab"><thead><tr><th>Situação</th><th>Hóspede</th><th>Venc.</th><th class="num">Parcela</th><th class="num">13ª</th><th class="num">Total do mês</th><th class="num">Pago</th><th>Data</th><th>Forma</th><th class="num">Encargos</th></tr></thead><tbody>
   ${vis.map(([h, s]) => { const e = s.st === 'atrasado' && s.venc ? encargos(s.falta, s.venc, hojeISO()) : null, l = s.L[s.L.length - 1], f = forma13(h.id, ref);
-    return `<tr class="click" data-h="${h.id}" ${l ? `data-l="${l.id}"` : ''}><td><span class="selo s-${s.cls}">${s.txt}</span></td><td><b>${esc(nomeBonito(h.nome))}</b><small class="d">${esc(respPrincipal(h.id)?.nome || '')} ${esc(respPrincipal(h.id)?.telefone || '')}</small></td>
+    return `<tr class="click" data-h="${h.id}" ${l ? `data-l="${l.id}"` : ''}><td><span class="selo s-${s.cls}">${s.txt}</span></td><td><span class="hosp-wa"><b>${esc(nomeBonito(h.nome))}</b>${botaoWA(h, s, ref)}</span><small class="d">${esc(respPrincipal(h.id)?.nome || '')} ${esc(respPrincipal(h.id)?.telefone || '')}</small></td>
       <td>${fData(s.venc)}</td><td class="num">${fMoeda(s.parc)}</td><td class="num">${s.d13 ? fMoeda(s.d13) + `<small class="d">${f === 'diluida' ? 'diluída' : esc(s.tipo13)}</small>` : `<span class="d">${f === 'dezembro' ? 'em dez.' : '—'}</span>`}</td>
       <td class="num"><b>${fMoeda(s.prev)}</b></td><td class="num">${s.pago ? fMoeda(s.pago) : '—'}</td><td>${fData(s.ult)}</td><td>${esc(l ? [l.forma, l.numero_documento].filter(Boolean).join(' · ') : (contratoDe(h.id)?.forma_pagamento || ''))}</td>
       <td class="num">${s.juros ? '+ ' + fMoeda(s.juros) : e ? `<span style="color:var(--atr)" title="Multa 2% + juros 1% ao mês até hoje">${fMoeda(e.total)} a cobrar</span>` : '—'}</td></tr>`; }).join('') || '<tr><td colspan="10" class="vazio">Ninguém.</td></tr>'}
   </tbody></table></div>
-  <p class="dica">Vencimento em fim de semana passa para a segunda-feira (cláusula 7.II). Encargos por atraso: multa de 2% + juros de 1% ao mês, proporcional aos dias (cláusula 7.III). Feriados não são considerados automaticamente. Clique na linha para registrar ou corrigir o pagamento.</p></div>`);
+  <p class="dica">Vencimento em fim de semana passa para a segunda-feira (cláusula 7.II). Encargos por atraso: multa de 2% + juros de 1% ao mês, proporcional aos dias (cláusula 7.III). Feriados não são considerados automaticamente. Clique na linha para registrar ou corrigir o pagamento. O botão verde do WhatsApp abre a conversa com o responsável principal e a mensagem de lembrete já escrita: é só conferir e enviar.</p></div>`);
   $('#f-busca').oninput = e => { finBusca = e.target.value; const p = e.target.selectionStart; rota(); const i = $('#f-busca'); i.focus(); i.setSelectionRange(p, p); };
   $$('[data-f13]').forEach(b => b.onclick = () => { fin13 = b.dataset.f13; rota(); });
+  $$('[data-sit]').forEach(b => b.onclick = () => { finSit = b.dataset.sit; rota(); });
+  $$('[data-wa]').forEach(a => a.onclick = e => e.stopPropagation());
+  $$('.wa-btn.off').forEach(a => a.onclick = e => { e.stopPropagation(); aviso('Esse hóspede não tem responsável com telefone cadastrado.', true); });
   $$('tr[data-h]').forEach(tr => tr.onclick = () => {
     const h = H(tr.dataset.h), l = tr.dataset.l ? S.lanc.find(x => x.id === tr.dataset.l) : null, s = situacao(h, ref);
     if (l && s.falta < 1) editaLanc(h, l); else { editaLanc(h, null); const r = $('#f_ref'); if (r) r.value = ym; const v = $('#f_valor'); if (v && s.falta) v.value = r2h(s.falta); }
