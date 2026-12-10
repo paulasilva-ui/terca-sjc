@@ -123,13 +123,19 @@ function msgLembrete(h, s, ref) {
 function botaoWA(h, s, ref) {
   if (!['aberto', 'atrasado', 'parcial'].includes(s.st)) return '';
   const q = quando(s), tit = { atrasado: 'Cobrar pagamento atrasado', hoje: 'Lembrar: vence hoje', amanha: 'Lembrar: vence amanhã', avencer: 'Mandar lembrete' }[q];
-  return `<button type="button" class="wa-btn ${q}" title="${tit}: copia a mensagem para colar no grupo da família" data-wa="${h.id}">${WA_ICO}</button>`;
+  const g = (contratoDe(h.id)?.dados || {}).wa_grupo;
+  if (g) return `<a class="wa-btn ${q}" href="${esc(g.replace('https://chat.whatsapp.com/', 'https://web.whatsapp.com/accept?code='))}" target="whatsapp_ts" rel="noopener" title="${tit}: copia a mensagem e abre o grupo da família" data-wa="${h.id}" data-grupo="1">${WA_ICO}</a>`;
+  const r = respPrincipal(h.id), f = foneWA(r?.telefone);
+  if (f) return `<a class="wa-btn ${q}" href="https://wa.me/${f}?text=${encodeURIComponent(msgLembrete(h, s, ref))}" target="_blank" rel="noopener" title="${tit}: abre a conversa com ${esc(r.nome || '')} (sem grupo cadastrado)" data-wa="${h.id}" data-ind="1">${WA_ICO}</a>`;
+  return `<button type="button" class="wa-btn ${q}" title="${tit}: copia a mensagem (sem grupo nem telefone cadastrado)" data-wa="${h.id}">${WA_ICO}</button>`;
 }
 async function copiaLembrete(h, ref) {
   const t = msgLembrete(h, situacao(h, ref), ref);
   try { await navigator.clipboard.writeText(t); }
   catch (e) { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
-  aviso(`Mensagem copiada! Abra o grupo da família de ${nomeBonito(h.nome).split(' ')[0]} no WhatsApp e cole (Ctrl+V).`);
+  return t;
+}
+function avisoCopia(h, abriu) { aviso(abriu ? 'Mensagem copiada! O grupo da família vai abrir no WhatsApp (pode levar alguns segundos): clique na caixa de mensagem, cole (Ctrl+V) e envie.' : `Mensagem copiada! Abra o grupo da família de ${nomeBonito(h.nome).split(' ')[0]} no WhatsApp e cole (Ctrl+V).`);
 }
 
 // ---------- MENSALIDADES ----------
@@ -163,11 +169,11 @@ function vFinanceiro(mesParam) {
       <td class="num"><b>${fMoeda(s.prev)}</b></td><td class="num">${s.pago ? fMoeda(s.pago) : '—'}</td><td>${fData(s.ult)}</td><td>${esc(l ? [l.forma, l.numero_documento].filter(Boolean).join(' · ') : (contratoDe(h.id)?.forma_pagamento || ''))}</td>
       <td class="num">${s.juros ? '+ ' + fMoeda(s.juros) : e ? `<span style="color:var(--atr)" title="Multa 2% + juros 1% ao mês até hoje">${fMoeda(e.total)} a cobrar</span>` : '—'}</td></tr>`; }).join('') || '<tr><td colspan="10" class="vazio">Ninguém.</td></tr>'}
   </tbody></table></div>
-  <p class="dica">Vencimento em fim de semana passa para a segunda-feira (cláusula 7.II). Encargos por atraso: multa de 2% + juros de 1% ao mês, proporcional aos dias (cláusula 7.III). Feriados não são considerados automaticamente. Clique na linha para registrar ou corrigir o pagamento. O botão verde do WhatsApp copia a mensagem de lembrete já pronta: abra o grupo da família no WhatsApp e cole (Ctrl+V).</p></div>`);
+  <p class="dica">Vencimento em fim de semana passa para a segunda-feira (cláusula 7.II). Encargos por atraso: multa de 2% + juros de 1% ao mês, proporcional aos dias (cláusula 7.III). Feriados não são considerados automaticamente. Clique na linha para registrar ou corrigir o pagamento. O botão verde do WhatsApp copia a mensagem de lembrete já pronta e abre o grupo da família no WhatsApp Web: é só colar (Ctrl+V) e enviar. Sem grupo cadastrado, abre a conversa com o responsável principal.</p></div>`);
   $('#f-busca').oninput = e => { finBusca = e.target.value; const p = e.target.selectionStart; rota(); const i = $('#f-busca'); i.focus(); i.setSelectionRange(p, p); };
   $$('[data-f13]').forEach(b => b.onclick = () => { fin13 = b.dataset.f13; rota(); });
   $$('[data-sit]').forEach(b => b.onclick = () => { finSit = b.dataset.sit; rota(); });
-  $$('[data-wa]').forEach(b => b.onclick = e => { e.stopPropagation(); copiaLembrete(H(b.dataset.wa), ref); });
+  $$('[data-wa]').forEach(b => b.onclick = e => { e.stopPropagation(); if (b.dataset.ind) return; const h = H(b.dataset.wa); copiaLembrete(h, ref).then(() => avisoCopia(h, !!b.dataset.grupo)); });
   $$('tr[data-h]').forEach(tr => tr.onclick = () => {
     const h = H(tr.dataset.h), l = tr.dataset.l ? S.lanc.find(x => x.id === tr.dataset.l) : null, s = situacao(h, ref);
     if (l && s.falta < 1) editaLanc(h, l); else { editaLanc(h, null); const r = $('#f_ref'); if (r) r.value = ym; const v = $('#f_valor'); if (v && s.falta) v.value = r2h(s.falta); }
