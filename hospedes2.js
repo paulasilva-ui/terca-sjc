@@ -129,10 +129,12 @@ function botaoWA(h, s, ref) {
   if (f) return `<a class="wa-btn ${q}" href="https://wa.me/${f}?text=${encodeURIComponent(msgLembrete(h, s, ref))}" target="_blank" rel="noopener" title="${tit}: abre a conversa com ${esc(r.nome || '')} (sem grupo cadastrado)" data-wa="${h.id}" data-ind="1">${WA_ICO}</a>`;
   return `<button type="button" class="wa-btn ${q}" title="${tit}: copia a mensagem (sem grupo nem telefone cadastrado)" data-wa="${h.id}">${WA_ICO}</button>`;
 }
-async function copiaLembrete(h, ref) {
+function copiaLembrete(h, ref) {
   const t = msgLembrete(h, situacao(h, ref), ref);
-  try { await navigator.clipboard.writeText(t); }
-  catch (e) { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
+  // cópia síncrona (antes de abrir a aba do WhatsApp, enquanto esta página ainda está em foco)
+  let ok = false;
+  try { const ta = document.createElement('textarea'); ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.focus(); ta.select(); ok = document.execCommand('copy'); ta.remove(); } catch (e) {}
+  if (!ok && navigator.clipboard) navigator.clipboard.writeText(t).catch(() => {});
   return t;
 }
 function avisoCopia(h, abriu) { aviso(abriu ? 'Mensagem copiada! O grupo da família vai abrir no WhatsApp (pode levar alguns segundos): clique na caixa de mensagem, cole (Ctrl+V) e envie.' : `Mensagem copiada! Abra o grupo da família de ${nomeBonito(h.nome).split(' ')[0]} no WhatsApp e cole (Ctrl+V).`);
@@ -173,7 +175,7 @@ function vFinanceiro(mesParam) {
   $('#f-busca').oninput = e => { finBusca = e.target.value; const p = e.target.selectionStart; rota(); const i = $('#f-busca'); i.focus(); i.setSelectionRange(p, p); };
   $$('[data-f13]').forEach(b => b.onclick = () => { fin13 = b.dataset.f13; rota(); });
   $$('[data-sit]').forEach(b => b.onclick = () => { finSit = b.dataset.sit; rota(); });
-  $$('[data-wa]').forEach(b => b.onclick = e => { e.stopPropagation(); if (b.dataset.ind) return; const h = H(b.dataset.wa); copiaLembrete(h, ref).then(() => avisoCopia(h, !!b.dataset.grupo)); });
+  $$('[data-wa]').forEach(b => b.onclick = e => { e.stopPropagation(); if (b.dataset.ind) return; const h = H(b.dataset.wa); copiaLembrete(h, ref); avisoCopia(h, !!b.dataset.grupo); });
   $$('tr[data-h]').forEach(tr => tr.onclick = () => {
     const h = H(tr.dataset.h), l = tr.dataset.l ? S.lanc.find(x => x.id === tr.dataset.l) : null, s = situacao(h, ref);
     if (l && s.falta < 1) editaLanc(h, l); else { editaLanc(h, null); const r = $('#f_ref'); if (r) r.value = ym; const v = $('#f_valor'); if (v && s.falta) v.value = r2h(s.falta); }
