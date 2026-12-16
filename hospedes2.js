@@ -78,7 +78,7 @@ function contratoVig(h) {
     if (isoD(d) > t) d.setFullYear(d.getFullYear() - 1);
     ini = isoD(d) < h.admissao ? h.admissao : isoD(d);
   }
-  const f = dD(ini); f.setFullYear(f.getFullYear() + 1); const fim = isoD(f);
+  let fim; if (c.dados?.fim && !est) fim = c.dados.fim; else { const f = dD(ini); f.setFullYear(f.getFullYear() + 1); fim = isoD(f); }
   return { ini, fim, falta: diasEntre(t, fim), estimado: est };
 }
 function ctrTag(c) {
@@ -284,6 +284,7 @@ async function renova(h, r) {
   if (ex) await grava('vals', 'update', dv, { id: ex.id }); else await grava('vals', 'insert', { hospede_id: h.id, desde, ...dv });
   await grava('reaj', 'insert', { hospede_id: h.id, registrado_em: hojeISO(), inicio: r.ini, indice: r.ind, percentual: r.pct, valor_de: r.de, valor_para: r.tot, forma: r.dil ? '12 parcelas (13ª diluída)' : '13 parcelas' });
   const dc = { inicio: r.ini, mes_reajuste: +r.ini.slice(5, 7), forma_13: r.dil ? 'diluida' : 'dezembro', ...(r.ind && r.ind !== 'Sem reajuste' ? { indice_reajuste: r.ind } : {}) };
+  if (ct?.dados?.fim) { const { fim, prazo, ...resto } = ct.dados; dc.dados = resto; } // renovação volta ao prazo normal (1 ano)
   if (ct?.id) await grava('ctr', 'update', dc, { id: ct.id }); else await grava('ctr', 'insert', { hospede_id: h.id, ativo: true, ...dc });
 }
 
