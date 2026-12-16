@@ -230,12 +230,12 @@ function baixaArquivo(blob, nome) { const a = document.createElement('a'); a.hre
 
 // ---------- CONTRATOS E RENOVAÇÕES ----------
 function vContratos() {
-  const L = ativos().filter(h => h.tipo === 'Permanente').map(h => [h, contratoVig(h)]).sort((a, b) => (a[1] ? a[1].falta : 9e9) - (b[1] ? b[1].falta : 9e9));
+  const L = ativos().filter(h => h.tipo !== 'Day Care').map(h => [h, contratoVig(h)]).sort((a, b) => (a[1] ? a[1].falta : 9e9) - (b[1] ? b[1].falta : 9e9));
   const ym = hojeISO().slice(0, 7);
   tela(`<div class="cabeca"><div><h1>Mensalidades</h1><p>Contratos em ordem do que vence primeiro</p></div></div>
   ${subnav('contratos', ym)}
   <div class="cartao"><div class="rolagem"><table class="tab"><thead><tr><th>Renovação</th><th>Hóspede</th><th>Contrato vigente</th><th>Reajuste</th><th>13ª</th><th class="num">Mensalidade atual</th><th></th></tr></thead><tbody>
-  ${L.map(([h, c]) => { const ct = contratoDe(h.id) || {}; return `<tr><td>${ctrTag(c)}</td><td><a href="#/hospede/${h.id}/contrato"><b>${esc(nomeBonito(h.nome))}</b></a><small class="d">entrada ${fData(h.admissao)}</small></td>
+  ${L.map(([h, c]) => { const ct = contratoDe(h.id) || {}; return `<tr><td>${ctrTag(c)}</td><td><a href="#/hospede/${h.id}/contrato"><b>${esc(nomeBonito(h.nome))}</b></a>${h.tipo === 'Temporária' ? ' <span class="selo s-cinza">Temporária</span>' : ''}<small class="d">entrada ${fData(h.admissao)}</small></td>
     <td>${c ? fData(c.ini) + ' a ' + fData(c.fim) + (c.estimado ? ' *' : '') : '—'}</td><td>${ct.mes_reajuste ? MESES[ct.mes_reajuste - 1] : '—'} · ${esc(ct.indice_reajuste || 'índice não definido')}</td>
     <td><small>${F13_TXT[forma13(h.id)] || '—'}</small></td><td class="num">${fMoeda(mensalidade(h.id)?.valor)}</td>
     <td style="white-space:nowrap"><button class="btn peq" data-renov="${h.id}">🔄 Renovar</button> <a class="btn peq" href="#/contrato/${h.id}">📄 Contrato</a></td></tr>`; }).join('')}
@@ -247,44 +247,50 @@ const numBR = x => { const n = parseFloat(String(x ?? '').replace(/[^\d,.-]/g, '
 function dlgRenov(h) {
   const c = contratoVig(h), ct = contratoDe(h.id) || {}, t0 = c ? c.fim : hojeISO(), refI = t0.slice(0, 7) + '-01';
   const vAt = mensalidade(h.id, refI)?.valor ?? mensalidade(h.id)?.valor ?? 0, dilAt = dilui(h.id, refI), baseAt = dilAt ? vAt * 12 / 13 : vAt;
+  const temp = h.tipo === 'Temporária', mais30 = iso => { const d = dD(iso); d.setDate(d.getDate() + 31); return isoD(d); };
   abreDialogo(`<h2>Renovar contrato · ${esc(nomeBonito(h.nome))}</h2>
     <div class="alerta-box" style="background:var(--ol3);border-color:var(--line)">Contrato atual: <b>${c ? fData(c.ini) + ' a ' + fData(c.fim) : 'sem data'}</b>${c?.estimado ? ' (estimado)' : ''} · mensalidade <b>${fMoeda(vAt)}</b> · ${dilAt ? '13ª diluída nas mensalidades' : '13ª paga em dezembro'} · índice ${esc(ct.indice_reajuste || '—')}</div>
     <div class="form">${campo('Início do novo contrato', 'ini', t0, { tipo: 'date', cls: 'c3', obrig: true })}${campo('Índice do reajuste', 'ind', ct.indice_reajuste || 'IPCA', { cls: 'c3', opcoes: ['IPCA', 'IGPM', 'Outro', 'Sem reajuste'] })}
       ${campo('Porcentagem do reajuste (%)', 'pct', '', { cls: 'c3', extra: 'inputmode="decimal" placeholder="ex.: 4,68"' })}${campo('Nova mensalidade de hospedagem (R$)', 'base', n2(baseAt), { cls: 'c3', extra: 'inputmode="decimal"' })}
-      <div class="c6"><label>Forma de pagamento da 13ª</label>
+      ${temp ? `${campo('Fim do novo período', 'fim', mais30(t0), { tipo: 'date', cls: 'c3', obrig: true })}<div class="c3"><label>13ª</label><p class="dica" style="margin:6px 0 0">Hospedagem temporária: não tem 13ª.</p></div>` : `<div class="c6"><label>Forma de pagamento da 13ª</label>
         <label class="opc"><input type="radio" name="forma" value="13" ${dilAt ? '' : 'checked'}> <span><b>13 parcelas</b><small>12 mensalidades + a 13ª paga de uma vez em dezembro</small></span></label>
-        <label class="opc" style="margin-top:6px"><input type="radio" name="forma" value="12" ${dilAt ? 'checked' : ''}> <span><b>12 parcelas</b><small>13ª diluída: cada mês tem a parcela + a parte da 13ª (valor ajustado)</small></span></label></div></div>
+        <label class="opc" style="margin-top:6px"><input type="radio" name="forma" value="12" ${dilAt ? 'checked' : ''}> <span><b>12 parcelas</b><small>13ª diluída: cada mês tem a parcela + a parte da 13ª (valor ajustado)</small></span></label></div>`}</div>
     <div id="r-res" class="alerta-box" style="margin-top:12px;background:#f3f6ea;border-color:var(--line)"></div>
     <p class="dica">1) Confira os valores · 2) <b>Abrir contrato</b> para imprimir (já vai preenchido) · 3) Depois de assinado, <b>Confirmar renovação</b> para atualizar o cadastro.</p>
     <div class="rodape-form"><button class="btn" data-fechar>Cancelar</button><button class="btn" id="r-ctr">📄 Abrir contrato para imprimir</button><button class="btn principal" type="submit">✔ Confirmar renovação</button></div>`, async f => {
     const r = calc(); if (!r.ini || !r.b) { aviso('Preencha a data e o valor.', true); return false; }
-    if (!confirm(`Confirmar a renovação de ${nomeBonito(h.nome)}?\n\nNovo contrato a partir de ${fData(r.ini)}\nMensalidade: ${fMoeda(r.tot)}${r.f === '12' ? ' (13ª diluída)' : ' + 13ª em dezembro'}`)) return false;
-    await renova(h, { ini: r.ini, ind: f.ind, pct: numBR(f.pct), de: vAt, tot: r.tot, dil: r.f === '12' });
+    if (temp && !(r.fim > r.ini)) { aviso('Informe o fim do novo período (depois do início).', true); return false; }
+    if (!confirm(`Confirmar a renovação de ${nomeBonito(h.nome)}?\n\nNovo contrato a partir de ${fData(r.ini)}${temp ? ' até ' + fData(r.fim) + ' (hospedagem temporária)' : ''}\nMensalidade: ${fMoeda(r.tot)}${temp ? ' (sem 13ª)' : r.f === '12' ? ' (13ª diluída)' : ' + 13ª em dezembro'}`)) return false;
+    await renova(h, { ini: r.ini, ind: f.ind, pct: numBR(f.pct), de: vAt, tot: r.tot, dil: r.f === '12', ...(temp ? { temp: true, fim: r.fim } : {}) });
     aviso('Contrato renovado.'); rota();
   });
-  const fm = $('#dlg-form'), forma = () => fm.querySelector('input[name=forma]:checked').value;
-  const calc = () => { const b = numBR($('#f_base', fm).value) || 0, f = forma(), tot = f === '12' ? b * 13 / 12 : b, ini = $('#f_ini', fm).value;
-    $('#r-res', fm).innerHTML = `Novo valor a partir de <b>${ini ? fMes(ini.slice(0, 7) + '-01') : '—'}</b>: ${f === '12' ? `<b>${fMoeda(tot)}</b> por mês (hospedagem ${fMoeda(tot * 12 / 13)} + 13ª ${fMoeda(tot / 13)})` : `<b>${fMoeda(b)}</b> por mês + 13ª de ${fMoeda(b)} em dezembro`}${vAt ? ` · antes ${fMoeda(vAt)} (${((tot / vAt - 1) * 100).toFixed(2).replace('.', ',')}%)` : ''}`;
-    return { b, f, tot: r2h(tot), ini }; };
+  const fm = $('#dlg-form'), forma = () => temp ? 'T' : fm.querySelector('input[name=forma]:checked').value;
+  const calc = () => { const b = numBR($('#f_base', fm).value) || 0, f = forma(), tot = f === '12' ? b * 13 / 12 : b, ini = $('#f_ini', fm).value, fim = temp ? $('#f_fim', fm).value : '';
+    $('#r-res', fm).innerHTML = temp ? `Período de <b>${ini ? fData(ini) : '—'}</b> a <b>${fim ? fData(fim) : '—'}</b>: <b>${fMoeda(b)}</b> por mês, sem 13ª${vAt ? ` · antes ${fMoeda(vAt)}` : ''}` : `Novo valor a partir de <b>${ini ? fMes(ini.slice(0, 7) + '-01') : '—'}</b>: ${f === '12' ? `<b>${fMoeda(tot)}</b> por mês (hospedagem ${fMoeda(tot * 12 / 13)} + 13ª ${fMoeda(tot / 13)})` : `<b>${fMoeda(b)}</b> por mês + 13ª de ${fMoeda(b)} em dezembro`}${vAt ? ` · antes ${fMoeda(vAt)} (${((tot / vAt - 1) * 100).toFixed(2).replace('.', ',')}%)` : ''}`;
+    return { b, f, tot: r2h(tot), ini, fim }; };
   $('#f_pct', fm).oninput = () => { const pc = numBR($('#f_pct', fm).value); if (pc != null) $('#f_base', fm).value = n2(baseAt * (1 + pc / 100)); calc(); };
-  $('#f_base', fm).oninput = calc; $('#f_ini', fm).onchange = calc; $$('input[name=forma]', fm).forEach(x => x.onchange = calc);
+  $('#f_base', fm).oninput = calc; $$('input[name=forma]', fm).forEach(x => x.onchange = calc);
+  $('#f_ini', fm).onchange = () => { if (temp) $('#f_fim', fm).value = mais30($('#f_ini', fm).value); calc(); }; if (temp) $('#f_fim', fm).onchange = calc;
   $('#f_ind', fm).onchange = () => { if ($('#f_ind', fm).value === 'Sem reajuste') { $('#f_pct', fm).value = '0'; $('#f_pct', fm).oninput(); } }; calc();
   $('#r-ctr', fm).onclick = e => { e.preventDefault(); const r = calc(); if (!r.ini || !r.b) { aviso('Preencha a data e o valor.', true); return; }
     const ind = $('#f_ind', fm).value, ini = dD(r.ini);
-    const ctx = { renov: { ini: r.ini, ind, pct: numBR($('#f_pct', fm).value), de: vAt, tot: r.tot, dil: r.f === '12' },
+    const dias = temp ? Math.round((dD(r.fim) - ini) / 864e5) : 0, dc2 = iso => fData(iso).slice(0, 6) + iso.slice(2, 4);
+    const ctx = { renov: { ini: r.ini, ind, pct: numBR($('#f_pct', fm).value), de: vAt, tot: r.tot, dil: r.f === '12', ...(temp ? { temp: true, fim: r.fim } : {}) },
       vals: { v_valor: n2(r.f === '12' ? r.tot * 12 / 13 : r.b), v_venc: String(ct.dia_vencimento || ''), v_ind: ind === 'IPCA' || ind === 'IGPM' ? ind : 'Em branco', v_13: r.f === '13' ? 'Sim' : 'Não', v_ajust: r.f === '12' ? n2(r.tot) : '',
-        d_dia: String(ini.getDate()).padStart(2, '0'), d_mes: MESES_UP[ini.getMonth()], d_ano: String(ini.getFullYear()) } };
+        d_dia: String(ini.getDate()).padStart(2, '0'), d_mes: MESES_UP[ini.getMonth()], d_ano: String(ini.getFullYear()),
+        ...(temp ? { v_obs: `Hospedagem temporária por ${dias >= 28 && dias <= 31 ? 30 : dias} dias.\nPeríodo: ${dc2(r.ini)} a ${dc2(r.fim)}.` } : {}) } };
     try { sessionStorage.setItem('ctr_ctx:' + h.id, JSON.stringify(ctx)); } catch (_) {}
     $('#dlg').close(); location.hash = `#/contrato/${h.id}`; };
 }
 async function renova(h, r) {
   const desde = r.ini.slice(0, 7) + '-01', ct = contratoDe(h.id);
   const ex = S.vals.find(v => v.hospede_id === h.id && v.desde === desde);
-  const dv = { valor: r.tot, diluida: r.dil, motivo: `Renovação ${r.ind || ''}${r.pct != null ? ' ' + String(r.pct).replace('.', ',') + '%' : ''}`.trim() };
+  const dv = { valor: r.tot, diluida: r.temp ? null : r.dil, motivo: `Renovação ${r.ind || ''}${r.pct != null ? ' ' + String(r.pct).replace('.', ',') + '%' : ''}`.trim() };
   if (ex) await grava('vals', 'update', dv, { id: ex.id }); else await grava('vals', 'insert', { hospede_id: h.id, desde, ...dv });
-  await grava('reaj', 'insert', { hospede_id: h.id, registrado_em: hojeISO(), inicio: r.ini, indice: r.ind, percentual: r.pct, valor_de: r.de, valor_para: r.tot, forma: r.dil ? '12 parcelas (13ª diluída)' : '13 parcelas' });
-  const dc = { inicio: r.ini, mes_reajuste: +r.ini.slice(5, 7), forma_13: r.dil ? 'diluida' : 'dezembro', ...(r.ind && r.ind !== 'Sem reajuste' ? { indice_reajuste: r.ind } : {}) };
-  if (ct?.dados?.fim) { const { fim, prazo, ...resto } = ct.dados; dc.dados = resto; } // renovação volta ao prazo normal (1 ano)
+  await grava('reaj', 'insert', { hospede_id: h.id, registrado_em: hojeISO(), inicio: r.ini, indice: r.ind, percentual: r.pct, valor_de: r.de, valor_para: r.tot, forma: r.temp ? 'Temporária (sem 13ª) até ' + fData(r.fim) : r.dil ? '12 parcelas (13ª diluída)' : '13 parcelas' });
+  const dc = { inicio: r.ini, mes_reajuste: +r.ini.slice(5, 7), forma_13: r.temp ? 'nao' : r.dil ? 'diluida' : 'dezembro', ...(r.ind && r.ind !== 'Sem reajuste' ? { indice_reajuste: r.ind } : {}) };
+  if (r.temp) { dc.mes_reajuste = ct?.mes_reajuste ?? null; dc.dados = { ...(ct?.dados || {}), fim: r.fim, prazo: 'Hospedagem temporária' }; } // temporária: novo período com data de fim, sem 13ª
+  else if (ct?.dados?.fim) { const { fim, prazo, ...resto } = ct.dados; dc.dados = resto; } // renovação volta ao prazo normal (1 ano)
   if (ct?.id) await grava('ctr', 'update', dc, { id: ct.id }); else await grava('ctr', 'insert', { hospede_id: h.id, ativo: true, ...dc });
 }
 
@@ -449,7 +455,7 @@ async function salvaContrato(h, d, ctx) {
   const ini = ctx?.renov?.ini || contratoVig(h)?.ini || h.admissao || hojeISO(), desde = ini.slice(0, 7) + '-01';
   const temDil = d.v_13 === 'Sim' || d.v_13 === 'Não', dil = temDil ? d.v_13 === 'Não' : dilui(h.id, desde);
   const base = numBR(d.v_valor), aj = numBR(d.v_ajust), tot = dil ? (aj || (base ? base * 13 / 12 : null)) : base;
-  if (temDil) dc.forma_13 = dil ? 'diluida' : 'dezembro';
+  if (h.tipo === 'Temporária') dc.forma_13 = 'nao'; else if (temDil) dc.forma_13 = dil ? 'diluida' : 'dezembro';
   if (ct?.id) await grava('ctr', 'update', dc, { id: ct.id }); else await grava('ctr', 'insert', { hospede_id: h.id, ativo: true, ...dc });
   if (ctx?.renov) { await renova(h, { ...ctx.renov, tot: tot ? r2h(tot) : ctx.renov.tot, dil }); feito.push('contrato renovado a partir de ' + fData(ctx.renov.ini)); }
   else if (tot && tot > 0) {

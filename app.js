@@ -272,9 +272,10 @@ function novoHospede(leitoPre) {
     ${campo('Nome completo', 'nome', '', { cls: 'c6', obrig: true })}
     ${campo('Nascimento', 'nascimento', '', { tipo: 'date', cls: 'c2' })}
     ${campo('Sexo', 'sexo', '', { cls: 'c2', opcoes: ['', 'Feminino', 'Masculino'] })}
-    ${campo('Tipo', 'tipo', 'Permanente', { cls: 'c2', opcoes: ['Permanente', 'Day Care'] })}
+    ${campo('Tipo', 'tipo', 'Permanente', { cls: 'c2', opcoes: ['Permanente', 'Temporária', 'Day Care'] })}
     ${campo('Grau de dependência', 'grau_dependencia', '', { cls: 'c3', opcoes: ['', ...GRAUS] })}
     ${campo('Data de entrada', 'admissao', hojeISO(), { tipo: 'date', cls: 'c3' })}
+    <div class="c3" id="nh-fim" style="display:none">${campo('Fim do período (temporária)', 'fim', '', { tipo: 'date', cls: 'c6' })}</div>
     ${campo('Leito', 'leito', leitoPre || '', { cls: 'c3', opcoes: [['', 'Sem leito por enquanto'], ...vagos.map(l => [l.id, 'Leito ' + l.id])] })}
     ${campo('Mensalidade (R$)', 'valor', '', { tipo: 'number', cls: 'c3', extra: 'step="0.01" min="0"' })}
     ${campo('Dia do vencimento', 'dia_vencimento', '5', { tipo: 'number', cls: 'c2', extra: 'min="1" max="31"' })}
@@ -289,10 +290,14 @@ function novoHospede(leitoPre) {
     if (f.leito) await grava('ocup', 'insert', { hospede_id: h.id, leito_id: f.leito, desde: f.admissao || hojeISO() });
     let rid = null;
     if (f.r_nome) { const [r] = await grava('resp', 'insert', { nome: f.r_nome, telefone: f.r_tel }); rid = r.id; await grava('hr', 'insert', { hospede_id: h.id, responsavel_id: r.id, papel: 'financeiro', parentesco: f.parentesco, principal: true }); }
-    await grava('ctr', 'insert', { hospede_id: h.id, responsavel_id: rid, inicio: f.admissao, dia_vencimento: f.dia_vencimento ? +f.dia_vencimento : null, forma_13: f.forma_13, ativo: true });
+    const temp = f.tipo === 'Temporária'; if (temp) f.forma_13 = 'nao';
+    await grava('ctr', 'insert', { hospede_id: h.id, responsavel_id: rid, inicio: f.admissao, dia_vencimento: f.dia_vencimento ? +f.dia_vencimento : null, forma_13: f.forma_13, ativo: true, ...(temp && f.fim ? { dados: { fim: f.fim, prazo: 'Hospedagem temporária' } } : {}) });
     if (f.valor) await grava('vals', 'insert', { hospede_id: h.id, desde: (f.admissao || hojeISO()).slice(0, 7) + '-01', valor: +f.valor, diluida: f.forma_13 === 'diluida', motivo: 'Valor de entrada' });
     aviso('Hóspede cadastrado.'); location.hash = `#/hospede/${h.id}`;
   });
+  // hospedagem temporária: sem 13ª e com data de fim do período
+  const fm = $('#dlg-form'), tp = $('#f_tipo', fm);
+  tp.onchange = () => { const t = tp.value === 'Temporária'; $('#nh-fim', fm).style.display = t ? '' : 'none'; if (t) $('#f_forma_13', fm).value = 'nao'; };
 }
 
 // ---------- FICHA ----------
@@ -359,7 +364,7 @@ function formAba(h, campos, titulo) {
 }
 function abaDados(h) {
   formAba(h, `
-    ${campo('Nome completo', 'nome', h.nome, { cls: 'c4', obrig: true })}${campo('Tipo', 'tipo', h.tipo, { cls: 'c2', opcoes: ['Permanente', 'Day Care'] })}
+    ${campo('Nome completo', 'nome', h.nome, { cls: 'c4', obrig: true })}${campo('Tipo', 'tipo', h.tipo, { cls: 'c2', opcoes: ['Permanente', 'Temporária', 'Day Care'] })}
     ${campo('Nascimento', 'nascimento', h.nascimento, { tipo: 'date', cls: 'c2' })}${campo('Sexo', 'sexo', h.sexo, { cls: 'c2', opcoes: ['', 'Feminino', 'Masculino'] })}
     ${campo('Grau de dependência', 'grau_dependencia', h.grau_dependencia, { cls: 'c2', opcoes: ['', ...GRAUS] })}
     ${campo('CPF', 'cpf', h.cpf, { cls: 'c2' })}${campo('RG', 'rg', h.rg, { cls: 'c2' })}${campo('Estado civil', 'estado_civil', h.estado_civil, { cls: 'c2' })}
@@ -443,7 +448,8 @@ function abaContrato(h) {
     ${campo('Mês do reajuste', 'mes_reajuste', c.mes_reajuste, { cls: 'c3', opcoes: [['', '—'], ...MESES.map((m, i) => [i + 1, m])] })}
     ${campo('Forma de pagamento', 'forma_pagamento', c.forma_pagamento, { cls: 'c2', opcoes: ['', 'Pix', 'Boleto', 'Transferência', 'Dinheiro'] })}
     ${campo('Conta', 'conta', c.conta, { cls: 'c2', opcoes: ['', 'PF', 'PJ'] })}${campo('Documento fiscal', 'documento_fiscal', c.documento_fiscal, { cls: 'c2', opcoes: ['', 'Nota fiscal', 'Recibo'] })}
-    ${campo('13ª mensalidade', 'forma_13', c.forma_13 || (c.decimo_terceiro ? 'diluida' : ''), { cls: 'c6', opcoes: [['', '—'], ['diluida', 'Diluída nas mensalidades (12 parcelas)'], ['dezembro', 'De uma vez em dezembro (13 parcelas)'], ['nao', 'Não paga 13ª']] })}</div>
+    ${campo('13ª mensalidade', 'forma_13', c.forma_13 || (c.decimo_terceiro ? 'diluida' : ''), { cls: 'c6', opcoes: [['', '—'], ['diluida', 'Diluída nas mensalidades (12 parcelas)'], ['dezembro', 'De uma vez em dezembro (13 parcelas)'], ['nao', 'Não paga 13ª']] })}
+    ${h.tipo === 'Temporária' ? campo('Fim do período (hospedagem temporária)', 'fim', c.dados?.fim || '', { tipo: 'date', cls: 'c6' }) : ''}</div>
     <p class="dica">Contrato vigente: ${(() => { const v = contratoVig(h); return v ? `${fData(v.ini)} a ${fData(v.fim)}${v.estimado ? ' (estimado pela entrada e mês do reajuste)' : ''} ${ctrTag(v)}` : '—'; })()}</p>
     <div class="rodape-form"><a class="btn" href="#/contrato/${h.id}" style="margin-right:auto">📄 Gerar contrato em PDF</a><button class="btn" id="b-renov">🔄 Renovar contrato</button><button class="btn principal" type="submit">Salvar contrato</button></div></form>
   <div class="cartao"><h3>Valores da mensalidade</h3>
@@ -457,6 +463,7 @@ function abaContrato(h) {
   $('#b-renov').onclick = e => { e.preventDefault(); dlgRenov(h); };
   $('#f-ctr').onsubmit = async e => { e.preventDefault(); const f = leForm(e.target);
     f.dia_vencimento = f.dia_vencimento ? +f.dia_vencimento : null; f.mes_reajuste = f.mes_reajuste ? +f.mes_reajuste : null;
+    if ('fim' in f) { const { fim: _f, prazo: _p, ...resto } = c.dados || {}; f.dados = f.fim ? { ...resto, fim: f.fim, prazo: 'Hospedagem temporária' } : resto; delete f.fim; }
     try { if (c.id) await grava('ctr', 'update', f, { id: c.id }); else await grava('ctr', 'insert', { ...f, hospede_id: h.id, ativo: true }); aviso('Contrato salvo.'); rota(); } catch (err) { erroBanco(err); } };
   $('#b-val').onclick = () => {
     const atual = mensalidade(h.id)?.valor;
