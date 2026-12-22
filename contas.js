@@ -1,9 +1,12 @@
 'use strict';
 /* Terça da Serra SJC · CONTAS A PAGAR (boletos, notas, PIX, folha e impostos que a doutora paga) */
 
-const CP_CATS = ['Açougue', 'Hortifrúti', 'Mercado e alimentação', 'Limpeza e descartáveis', 'Folguistas e diárias', 'Prestadores (equipe multi)',
-  'Folha – salários', 'Folha – 13º', 'Rescisões', 'Impostos e encargos', 'Água, luz e telefone', 'Serviços contratados', 'Manutenção',
+const CP_CATS = ['Aluguel e IPTU', 'Franquia e marketing', 'Empréstimos e bancos', 'Impostos e encargos', 'Água, luz e telefone', 'Serviços contratados',
+  'Manutenção', 'Açougue', 'Hortifrúti', 'Mercado e alimentação', 'Limpeza e descartáveis', 'Materiais e itens hospitalares', 'Datas comemorativas',
   'Compras diversas', 'Reembolsos', 'Outros'];
+// Pagamentos de pessoas (folha, 13º, rescisões, diárias e equipe multi) ficam na área de Colaboradores: não aparecem aqui
+const CP_FOLHA = ['Folguistas e diárias', 'Prestadores (equipe multi)', 'Folha – salários', 'Folha – 13º', 'Rescisões'];
+const cpBase = () => cpBase().filter(c => !CP_FOLHA.includes(c.categoria));
 const CP_DOCS = ['Boleto', 'Nota fiscal', 'PIX', 'Fatura', 'Guia de imposto', 'Recibo', 'Outro'];
 const CP_CONTAS = ['Empresa (Galibert PJ)', 'Dra. Rebeca (PF)'];
 const CP_REC = [['', 'Não repete'], ['semanal', 'Toda semana'], ['mensal', 'Todo mês']];
@@ -31,7 +34,7 @@ function cpStatus(c) {
 }
 const cpSelo = c => { const s = cpStatus(c); return `<span class="selo ${s.cls}">${s.txt}</span>${!c.pago && c.enviado_em ? ` <span class="selo s-cinza" title="Mandada para a doutora pagar">📤 com a doutora</span>` : ''}`; };
 const cpValorTd = c => c.valor == null && !c.pago ? '<span class="selo s-av">a conferir</span>' : (cpVal(c) == null ? '<span class="selo s-av">a conferir</span>' : fMoeda(cpVal(c)));
-const cpAbertas = () => S.contas.filter(c => !c.pago);
+const cpAbertas = () => cpBase().filter(c => !c.pago);
 
 // ---------- VISÃO GERAL ----------
 function vContas() {
@@ -40,15 +43,15 @@ function vContas() {
   const logo = ab.filter(c => c.vencimento && cpDias(c.vencimento) >= 0 && cpDias(c.vencimento) <= 7).sort((a, b) => a.vencimento.localeCompare(b.vencimento));
   const semVenc = ab.filter(c => !c.vencimento);
   const mandar = ab.filter(c => !c.enviado_em);
-  const pagasMes = S.contas.filter(c => c.pago && cpYm(c.pago_em) === ym);
-  const conferir = S.contas.filter(cpConferir).sort((a, b) => (cpRef(a) || '').localeCompare(cpRef(b) || ''));
-  const recentes = S.contas.filter(c => c.pago).sort((a, b) => (b.pago_em || '').localeCompare(a.pago_em || '')).slice(0, 8);
+  const pagasMes = cpBase().filter(c => c.pago && cpYm(c.pago_em) === ym);
+  const conferir = cpBase().filter(cpConferir).sort((a, b) => (cpRef(a) || '').localeCompare(cpRef(b) || ''));
+  const recentes = cpBase().filter(c => c.pago).sort((a, b) => (b.pago_em || '').localeCompare(a.pago_em || '')).slice(0, 8);
   const futuras = ab.filter(c => c.vencimento && cpDias(c.vencimento) > 7).sort((a, b) => a.vencimento.localeCompare(b.vencimento)).slice(0, 8);
   const linhaPagar = c => `<li><label style="display:flex;gap:10px;align-items:center;margin:0;color:var(--ink);flex:1;cursor:pointer"><input type="checkbox" class="cp-sel" value="${c.id}" ${c.enviado_em ? '' : 'checked'} style="width:auto">
       <span style="flex:1"><b>${esc(c.fornecedor)}</b>${c.descricao ? ` <small style="color:var(--soft)">· ${esc(c.descricao)}</small>` : ''}<br><small>${c.vencimento ? 'vence ' + fData(c.vencimento) : 'sem vencimento'} · ${cpValorTd(c)}</small></span></label>
       <span class="dir">${cpSelo(c)}<br><button class="btn peq" data-pagar="${c.id}">Marcar paga</button> <button class="btn peq leve" data-c="${c.id}">Abrir</button></span></li>`;
   const pagar = [...venc, ...logo, ...semVenc];
-  tela(`<div class="cabeca"><div><h1>Contas a pagar</h1><p>Boletos, notas e PIX que a doutora paga. Cadastre quando chegar, mande para a doutora e marque como paga quando vier o comprovante.</p></div>
+  tela(`<div class="cabeca"><div><h1>Contas a pagar</h1><p>Despesas da casa (contas fixas, consumo, compras e serviços) que a doutora paga. Cadastre quando chegar, mande para a doutora e marque como paga quando vier o comprovante. Salários, extras, diárias e equipe multi ficam em Colaboradores.</p></div>
     <div class="acoes"><a class="btn" href="#/contas-mes/${ym}">Ver o mês</a><button class="btn principal" id="cp-novo">+ Nova conta</button></div></div>
   <div class="grade g4" style="margin-bottom:14px">
     <a class="kpi ${venc.length ? 'alerta' : ''}" href="#/contas-mes/${ym}"><b>${venc.length}</b><span>vencida(s) · ${fMoeda(cpSoma(venc))}</span></a>
@@ -82,14 +85,14 @@ function vContas() {
 // ---------- MÊS ----------
 function vContasMes(ymP) {
   const ym = cpYmOk(ymP), f = cpFiltro, b = (f.busca || '').toLowerCase();
-  const doMes = S.contas.filter(c => cpYm(cpRef(c)) === ym);
+  const doMes = cpBase().filter(c => cpYm(cpRef(c)) === ym);
   const L = doMes.filter(c => (!f.st || (f.st === 'paga' ? c.pago : f.st === 'vencida' ? cpStatus(c).k === 'vencida' : !c.pago))
     && (!f.cat || c.categoria === f.cat) && (!b || `${c.fornecedor} ${c.descricao || ''} ${c.obs || ''}`.toLowerCase().includes(b)))
     .sort((x, y) => (cpRef(x) || '').localeCompare(cpRef(y) || '') || x.fornecedor.localeCompare(y.fornecedor));
   const pagas = doMes.filter(c => c.pago), abertas = doMes.filter(c => !c.pago);
   const porCat = {}; pagas.forEach(c => porCat[c.categoria] = (porCat[c.categoria] || 0) + (Number(cpVal(c)) || 0));
   const totPago = cpSoma(pagas), cats = Object.entries(porCat).sort((x, y) => y[1] - x[1]);
-  const cats2 = [...new Set([...CP_CATS, ...S.contas.map(c => c.categoria)])];
+  const cats2 = [...new Set([...CP_CATS, ...cpBase().map(c => c.categoria)])];
   tela(`<div class="cabeca"><div><h1>Contas de ${cpYmNome(ym)}</h1><p>Tudo o que venceu (ou foi pago) no mês. Clique numa linha para ver, corrigir ou marcar como paga.</p></div>
     <div class="acoes"><a class="btn" href="#/contas-mes/${cpYmMais(ym, -1)}">← ${MESES[+cpYmMais(ym, -1).slice(5) - 1]}</a><a class="btn" href="#/contas-mes/${cpYmMais(ym, 1)}">${MESES[+cpYmMais(ym, 1).slice(5) - 1]} →</a>
       <button class="btn" id="cp-csv">Baixar para Excel</button><button class="btn" onclick="window.print()">Imprimir</button><button class="btn principal" id="cp-novo">+ Nova conta</button></div></div>
@@ -126,7 +129,7 @@ function vContasMes(ymP) {
 // ---------- FORNECEDORES ----------
 function vContasForn() {
   const ano = hojeISO().slice(0, 4), g = {};
-  S.contas.forEach(c => { const k = c.fornecedor; g[k] = g[k] || { n: 0, pago: 0, ult: null, prox: null, cat: c.categoria }; const x = g[k]; x.n++;
+  cpBase().forEach(c => { const k = c.fornecedor; g[k] = g[k] || { n: 0, pago: 0, ult: null, prox: null, cat: c.categoria }; const x = g[k]; x.n++;
     if (c.pago) { if ((c.pago_em || '').startsWith(ano)) x.pago += Number(cpVal(c)) || 0; if (!x.ult || (c.pago_em || '') > x.ult) x.ult = c.pago_em; }
     else if (c.vencimento && (!x.prox || c.vencimento < x.prox)) x.prox = c.vencimento; });
   const L = Object.entries(g).sort((a, b) => b[1].pago - a[1].pago);
@@ -142,7 +145,7 @@ function vContasForn() {
 // ---------- CADASTRO ----------
 function dlgConta(c, pre = {}) {
   const v = c || { categoria: 'Outros', documento: 'Boleto', competencia: hojeISO().slice(0, 7) + '-01', ...pre };
-  const forn = [...new Set(S.contas.map(x => x.fornecedor))].sort((a, b) => a.localeCompare(b));
+  const forn = [...new Set(cpBase().map(x => x.fornecedor))].sort((a, b) => a.localeCompare(b));
   const docs = c ? S.docs.filter(d => d.dono_id === c.id) : [];
   const cats = [...new Set([...CP_CATS, ...(v.categoria ? [v.categoria] : [])])];
   abreDialogo(`<h2>${c ? 'Conta a pagar' : 'Nova conta a pagar'}</h2>
