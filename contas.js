@@ -5,7 +5,7 @@ const CP_CATS = ['Aluguel e IPTU', 'Franquia e marketing', 'Empréstimos e banco
   'Manutenção', 'Açougue', 'Hortifrúti', 'Mercado e alimentação', 'Limpeza e descartáveis', 'Materiais e itens hospitalares', 'Datas comemorativas',
   'Compras diversas', 'Reembolsos', 'Outros'];
 // Pagamentos de pessoas (folha, 13º, rescisões, diárias e equipe multi) ficam na área de Colaboradores: não aparecem aqui
-const CP_FOLHA = ['Folguistas e diárias', 'Prestadores (equipe multi)', 'Folha – salários', 'Folha – 13º', 'Rescisões'];
+const CP_FOLHA = ['Folguistas e diárias', 'Prestadores (equipe multi)', 'Folha – salários', 'Folha – 13º', 'Rescisões', 'Férias', 'Vale-transporte', 'Outros pagamentos da equipe'];
 const cpBase = () => S.contas.filter(c => !CP_FOLHA.includes(c.categoria));
 const CP_DOCS = ['Boleto', 'Nota fiscal', 'PIX', 'Fatura', 'Guia de imposto', 'Recibo', 'Outro'];
 const CP_CONTAS = ['Empresa (Galibert PJ)', 'Dra. Rebeca (PF)'];
@@ -51,7 +51,7 @@ function vContas() {
       <span style="flex:1"><b>${esc(c.fornecedor)}</b>${c.descricao ? ` <small style="color:var(--soft)">· ${esc(c.descricao)}</small>` : ''}<br><small>${c.vencimento ? 'vence ' + fData(c.vencimento) : 'sem vencimento'} · ${cpValorTd(c)}</small></span></label>
       <span class="dir">${cpSelo(c)}<br><button class="btn peq" data-pagar="${c.id}">Marcar paga</button> <button class="btn peq leve" data-c="${c.id}">Abrir</button></span></li>`;
   const pagar = [...venc, ...logo, ...semVenc];
-  tela(`<div class="cabeca"><div><h1>Contas a pagar</h1><p>Despesas da casa (contas fixas, consumo, compras e serviços) que a doutora paga. Cadastre quando chegar, mande para a doutora e marque como paga quando vier o comprovante. Salários, extras, diárias e equipe multi ficam em Colaboradores.</p></div>
+  tela(`<div class="cabeca"><div><h1>Contas a pagar</h1><p>Despesas da casa (contas fixas, consumo, compras e serviços) que a doutora paga. Cadastre quando chegar, mande para a doutora e marque como paga quando vier o comprovante. Salários, 13º, férias, rescisões, VT e prestadores ficam em Colaboradores.</p></div>
     <div class="acoes"><a class="btn" href="#/contas-mes/${ym}">Ver o mês</a><button class="btn principal" id="cp-novo">+ Nova conta</button></div></div>
   <div class="grade g4" style="margin-bottom:14px">
     <a class="kpi ${venc.length ? 'alerta' : ''}" href="#/contas-mes/${ym}"><b>${venc.length}</b><span>vencida(s) · ${fMoeda(cpSoma(venc))}</span></a>

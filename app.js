@@ -138,7 +138,7 @@ window.addEventListener('hashchange', () => S.perfil && rota());
 let areaAtual = 'hosp';
 // ---------- MÊS ÚNICO (vale para todas as abas) ----------
 // O mês escolhido na caixa da barra de abas vale para Mensalidades, Relatório, Escala, Apontamentos, Fechamento, Relatórios e Contas do mês.
-const ROTAS_MES = ['financeiro', 'relatorio', 'escala', 'apontamentos', 'fechamento', 'relatorios', 'contas-mes'];
+const ROTAS_MES = ['financeiro', 'relatorio', 'escala', 'apontamentos', 'fechamento', 'relatorios', 'contas-mes', 'pagamentos-equipe'];
 const ymValido = v => /^\d{4}-\d{2}$/.test(v || '');
 let MES_SEL = (() => { try { const v = localStorage.getItem('mes_sel'); if (ymValido(v)) return v; } catch (e) { } return hojeISO().slice(0, 7); })();
 function setMesSel(ym) { MES_SEL = ym; try { localStorage.setItem('mes_sel', ym); } catch (e) { } }
@@ -174,10 +174,12 @@ function rota() {
     else { a = MES_SEL; history.replaceState(null, '', `#/${r}/${a}${b ? '/' + b : ''}`); }
   }
   if (r === 'pedidos' && !ehGestao()) r = 'inicio';
-  const COLAB = ['colaboradores', 'equipe', 'colaborador', 'escala', 'apontamentos', 'fechamento', 'relatorios'];
+  const COLAB = ['colaboradores', 'equipe', 'colaborador', 'escala', 'apontamentos', 'fechamento', 'relatorios', 'prestadores', 'prestador', 'pagamentos-equipe'];
+  const gC = $('#menu .grupo[data-area="colab"]');
+  if (gC && !gC.querySelector('[data-r="prestadores"]')) { const eq = gC.querySelector('[data-r="equipe"]'); eq.insertAdjacentHTML('afterend', '<a href="#/prestadores" data-r="prestadores">Prestadores</a><a href="#/pagamentos-equipe" data-r="pagamentos-equipe">Pagamentos</a>'); }
   const CONTAS = ['contas', 'contas-mes', 'contas-forn'];
   if (r !== 'pedidos') areaAtual = COLAB.includes(r) ? 'colab' : CONTAS.includes(r) ? 'contas' : 'hosp';
-  const sub = { hospede: 'hospedes', colaborador: 'equipe', relatorio: 'financeiro', contratos: 'financeiro', contrato: 'financeiro' }[r] || r;
+  const sub = { hospede: 'hospedes', colaborador: (typeof ehPrest === 'function' && ehPrest(C(a))) ? 'prestadores' : 'equipe', prestador: 'prestadores', relatorio: 'financeiro', contratos: 'financeiro', contrato: 'financeiro' }[r] || r;
   $$('.areas a').forEach(x => x.classList.toggle('ativo', x.dataset.area === areaAtual && r !== 'pedidos'));
   $$('#menu .grupo').forEach(g => g.classList.toggle('hide', g.dataset.area !== areaAtual));
   $$('#menu a').forEach(x => x.classList.toggle('ativo', x.dataset.r === sub));
@@ -185,7 +187,8 @@ function rota() {
   const V = { inicio: vInicio, colaboradores: vPainelEquipe, hospedes: vHospedes, hospede: () => vFicha(a, b || 'resumo'), mapa: () => vMapa(a), financeiro: () => vFinanceiro(a), pedidos: vPedidos,
     relatorio: () => vRelatorio(a), contratos: vContratos, contrato: () => vContrato(a), relatorios: () => vRelEquipe(a),
     equipe: vEquipe, colaborador: () => vColaborador(a), escala: () => vEscala(a, b), apontamentos: () => vApontamentos(a), fechamento: () => vFechamento(a),
-    contas: vContas, 'contas-mes': () => vContasMes(a), 'contas-forn': vContasForn };
+    contas: vContas, 'contas-mes': () => vContasMes(a), 'contas-forn': vContasForn,
+    prestadores: vPrestadores, prestador: () => vPrestador(a), 'pagamentos-equipe': () => vPagEquipe(a) };
   (V[r] || vInicio)();
   tiraSetasDeMes(); montaMesGlobal(r);
   window.scrollTo(0, 0);

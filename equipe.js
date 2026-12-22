@@ -436,10 +436,10 @@ function dlgRegras() {
 let eqFiltro = { ativo: true, busca: '' };
 function vEquipe() {
   const E = EQ(), ym = ymHoje(), d = +hojeISO().slice(8);
-  const L = S.colab.filter(c => (eqFiltro.ativo ? c.ativo : !c.ativo) && (!eqFiltro.busca || c.nome.toLowerCase().includes(eqFiltro.busca.toLowerCase())));
+  const L = S.colab.filter(c => !ehPrest(c) && (eqFiltro.ativo ? c.ativo : !c.ativo) && (!eqFiltro.busca || c.nome.toLowerCase().includes(eqFiltro.busca.toLowerCase())));
   const grupos = {}; L.forEach(c => { const g = c.tipo === 'CLT' ? (c.setor_id || 'Sem setor') : (c.cobre_setor ? c.cobre_setor : 'Avulsos, PJ e multi'); (grupos[g] = grupos[g] || []).push(c); });
   const ordemG = [...setoresLista(), 'Gestão', 'Avulsos, PJ e multi', 'Sem setor'];
-  tela(`<div class="cabeca"><div><h1>Equipe</h1><p>${S.colab.filter(c => c.ativo).length} ativos · ${S.colab.filter(c => !c.ativo).length} desligados</p></div>
+  tela(`<div class="cabeca"><div><h1>Equipe</h1><p>${S.colab.filter(c => c.ativo && !ehPrest(c)).length} funcionários ativos · ${S.colab.filter(c => !c.ativo && !ehPrest(c)).length} desligados · prestadores ficam em <a href="#/prestadores">Prestadores</a></p></div>
     <div class="acoes"><button class="btn principal" id="c-novo">+ Novo colaborador</button></div></div>
   <div class="filtros"><input type="search" id="c-busca" placeholder="Buscar por nome" value="${esc(eqFiltro.busca)}" aria-label="Buscar"><div class="chips"><button class="chip ${eqFiltro.ativo ? 'on' : ''}" data-a="1">Ativos</button><button class="chip ${!eqFiltro.ativo ? 'on' : ''}" data-a="0">Desligados</button></div></div>
   ${Object.keys(grupos).sort((a, b) => (ordemG.indexOf(a) + 99) % 99 - (ordemG.indexOf(b) + 99) % 99 || a.localeCompare(b)).map(g => `<h2 style="margin:18px 0 10px">${esc(g)} <small style="color:var(--soft);font-weight:400">(${grupos[g].length})</small></h2>
@@ -452,6 +452,7 @@ function vEquipe() {
 }
 function vColaborador(id) {
   const c = C(id); if (!c) { tela('<div class="cartao">Colaborador não encontrado. <a href="#/equipe">Voltar</a></div>'); return; }
+  if (ehPrest(c)) { vPrestador(id); return; }
   const E = EQ(), ym = ymHoje(), s = E.stats(c, ym), hj = hojeISO();
   const prox = Array.from({ length: 21 }, (_, i) => { const t = new Date(Date.UTC(+hj.slice(0, 4), +hj.slice(5, 7) - 1, +hj.slice(8) + i)); const y = t.toISOString().slice(0, 7), d = t.getUTCDate(); return { y, d, k: E.plano(c, y, d), w: t.getUTCDay() }; });
   const aps = S.apont.filter(a => a.colaborador_id === c.id).sort((a, b) => b.data.localeCompare(a.data)).slice(0, 12);
@@ -465,8 +466,10 @@ function vColaborador(id) {
     <div class="cartao"><h3>${ymNomeE(ym)} até agora</h3><div class="dados">${[['Plantões', s.P], ['Extras', s.E], ['Faltas c/ atestado', s.FJ], ['Faltas s/ atestado', s.FI], ['Atrasos', s.AT], ['Abandonos', s.AB], ['Férias (dias)', s.FE], ['Afastamento (dias)', s.AF]].map(([t, v]) => `<div><span>${t}</span><b>${v}</b></div>`).join('')}</div></div>
     <div class="cartao"><h3>Cadastro</h3><div class="dados">${[['CPF', c.cpf], ['RG', c.rg], ['Nascimento', fData(c.nascimento)], ['Telefone', c.telefone], ['Pix', c.pix], ['Endereço', c.endereco], ['VT por dia', c.sem_vt ? 'não recebe' : fMoeda(c.vt_dia || EQ().R.vtDia)], ['Adicional fixo', +c.adicional_fixo ? fMoeda(c.adicional_fixo) : null], ['Pagamento', c.regra_pagamento ? fMoeda(c.valor_regra) + ' por ' + c.regra_pagamento : null], ['Observações', c.obs]].map(([t, v]) => item(t, v)).join('')}</div></div>
     <div class="cartao"><h3>Últimos apontamentos</h3><ul class="lista">${aps.map(a => `<li><span class="selo ${SIG[a.tipo][1]}">${SIG[a.tipo][0]}</span> ${fData(a.data)}<span class="dir">${esc(a.motivo || '')}</span></li>`).join('') || '<li class="vazio">Nenhum.</li>'}</ul></div>
+    ${cartaoPagPessoa(c)}
   </div>`);
   $('#c-edita').onclick = () => dlgColab(c);
+  ligaPagPessoa(c);
 }
 function dlgColab(c) {
   const v = c || { tipo: 'CLT', ativo: true }, PADS = [['', 'Sem padrão (escala lançada mês a mês)'], ['10', '12x36 (um dia sim, um dia não)'], ['1111100', '5x2 (segunda a sexta)'], ['outro', 'Outro (avançado)']];
@@ -552,3 +555,144 @@ function fimImpEsc() { document.body.classList.remove('imp-esc'); const c = docu
 function imprimeEsc() { prepImpEsc(); setTimeout(() => print(), 50); }
 addEventListener('beforeprint', () => { if (!document.body.classList.contains('imp-esc')) prepImpEsc(); });
 addEventListener('afterprint', fimImpEsc);
+
+// ---------- prestadores de serviço e pagamentos da equipe ----------
+// Prestador = todo cadastro que não é CLT (equipe multi, folguistas/diaristas, jardineiro, PJ).
+// Pagamentos avulsos da equipe (13º, férias, rescisão, VT, diárias) ficam na tabela de contas, com categoria de pessoal (CP_FOLHA),
+// e não aparecem em Contas a Pagar. A pessoa é ligada pelo nome.
+const ehPrest = c => !!c && c.tipo !== 'CLT';
+const PCAT_EQ = ['Folha – salários', 'Folha – 13º', 'Férias', 'Rescisões', 'Vale-transporte', 'Folguistas e diárias', 'Prestadores (equipe multi)', 'Outros pagamentos da equipe'];
+const PCAT_NOME = { 'Folha – salários': 'Salário / folha', 'Folha – 13º': '13º salário', 'Férias': 'Férias', 'Rescisões': 'Rescisão', 'Vale-transporte': 'Vale-transporte', 'Folguistas e diárias': 'Diárias (folguista)', 'Prestadores (equipe multi)': 'Prestador de serviço', 'Outros pagamentos da equipe': 'Outro' };
+const normN = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z ]/g, '').replace(/\s+/g, ' ').trim();
+const mesmaPessoa = (nome, c) => { const a = normN(nome), b = normN(c?.nome); return !!a && !!b && (a === b || a.startsWith(b) || b.startsWith(a)); };
+const pagEquipe = () => S.contas.filter(x => CP_FOLHA.includes(x.categoria));
+const pagosPessoa = c => pagEquipe().filter(x => mesmaPessoa(x.fornecedor, c)).sort((a, b) => (b.pago_em || b.vencimento || '').localeCompare(a.pago_em || a.vencimento || ''));
+const grupoPrest = c => c.funcao === 'Gestão' ? 'Gestão' : (c.cobre_setor || /folguista|diarista/i.test(c.funcao || '')) ? 'Folguistas e diaristas' : /multi/i.test(c.funcao || '') && !/jardin/i.test((c.especialidade || '') + (c.obs || '')) ? 'Equipe multi' : 'Outros serviços';
+const ORD_GP = ['Equipe multi', 'Folguistas e diaristas', 'Outros serviços', 'Gestão'];
+const regraTxt = c => c.regra_pagamento ? `${fMoeda(c.valor_regra)} por ${{ hora: 'hora', dia: 'dia', mes: 'mês' }[c.regra_pagamento] || c.regra_pagamento}` : '—';
+function situacaoMes(c, ymPg) {
+  const m = S.multi.find(x => x.mes === ymPg + '-01' && x.colaborador_id === c.id);
+  if (m?.pago) return { ok: true, txt: `pago em ${fData(m.pago_em).slice(0, 5)}`, valor: m.valor };
+  const av = pagosPessoa(c).filter(x => x.pago && yms(x.pago_em || x.vencimento) === ymPg);
+  if (av.length) return { ok: true, txt: `pago em ${fData(av[0].pago_em || av[0].vencimento).slice(0, 5)}`, valor: av.reduce((s, x) => s + (+x.valor_pago || +x.valor || 0), 0) };
+  let prev = m?.valor; try { if (prev == null && EQ().listaAv(Regras.addM(ymPg, -1)).some(x => x.id === c.id)) prev = EQ().linhaAv(c, Regras.addM(ymPg, -1)).valor; } catch (_) {}
+  return { ok: false, txt: 'em aberto', valor: prev };
+}
+let prFiltro = { ativo: true };
+function vPrestadores() {
+  const ymPg = ymHoje(), ymT = Regras.addM(ymPg, -1);
+  const L = S.colab.filter(c => ehPrest(c) && (prFiltro.ativo ? c.ativo : !c.ativo));
+  const g = {}; L.forEach(c => (g[grupoPrest(c)] = g[grupoPrest(c)] || []).push(c));
+  const sits = L.filter(c => c.ativo).map(c => situacaoMes(c, ymPg));
+  tela(`<div class="cabeca"><div><h1>Prestadores de serviço</h1><p>${S.colab.filter(c => ehPrest(c) && c.ativo).length} ativos · pagamento de ${MESES[+ymPg.slice(5) - 1]} (serviços de ${MESES[+ymT.slice(5) - 1]})</p></div>
+    <div class="acoes"><a class="btn" href="#/fechamento/${ymT}">Valores do mês (Fechamento)</a><button class="btn principal" id="p-novo">+ Novo prestador</button></div></div>
+  <div class="grade g3" style="margin-bottom:14px"><div class="kpi"><b>${sits.filter(s => s.ok).length}/${sits.length}</b><span>já receberam em ${MESES[+ymPg.slice(5) - 1]}</span></div>
+    <div class="kpi"><b>${fMoeda(sits.filter(s => s.ok).reduce((a, s) => a + (+s.valor || 0), 0))}</b><span>pago em ${MESES[+ymPg.slice(5) - 1]}</span></div>
+    <div class="kpi ${sits.some(s => !s.ok && +s.valor) ? 'alerta' : ''}"><b>${fMoeda(sits.filter(s => !s.ok).reduce((a, s) => a + (+s.valor || 0), 0))}</b><span>ainda a pagar</span></div></div>
+  <div class="filtros"><div class="chips"><button class="chip ${prFiltro.ativo ? 'on' : ''}" data-pa="1">Ativos</button><button class="chip ${!prFiltro.ativo ? 'on' : ''}" data-pa="0">Encerrados</button></div></div>
+  ${Object.keys(g).sort((a, b) => (ORD_GP.indexOf(a) + 9) % 9 - (ORD_GP.indexOf(b) + 9) % 9).map(k => `<div class="cartao" style="margin-top:14px"><h3>${esc(k)} <small style="color:var(--soft);font-weight:400">(${g[k].length})</small></h3><div class="rolagem"><table class="tab">
+    <thead><tr><th>Nome</th><th>O que faz</th><th>Valor</th><th>Recebe por</th><th>Contrato</th><th>Pix</th><th>${MESES[+ymPg.slice(5) - 1]}</th></tr></thead><tbody>
+    ${g[k].sort((a, b) => a.nome.localeCompare(b.nome)).map(c => { const s = situacaoMes(c, ymPg), x = c.extras || {};
+      return `<tr class="click" data-p="${c.id}"><td><b>${esc(nomeBonito(c.nome))}</b></td><td>${esc(c.especialidade || c.funcao || '')}${x.horario ? `<small class="d">${esc(x.horario)}</small>` : ''}</td><td>${regraTxt(c)}</td><td>${esc(x.forma || '—')}</td><td>${esc(x.contrato || '—')}</td><td>${esc(c.pix || '—')}</td>
+      <td>${s.ok ? `<span class="selo s-ok">✓ ${s.txt}</span>` : `<span class="selo s-cinza">${s.txt}</span>`}${+s.valor ? `<small class="d">${fMoeda(s.valor)}</small>` : ''}</td></tr>`; }).join('')}</tbody></table></div></div>`).join('') || '<p class="vazio">Nenhum prestador.</p>'}
+  <p class="dica">Os valores de cada mês (dias e horas trabalhados) são calculados em <a href="#/fechamento/${ymT}">Fechamento</a>. Lá você marca como pago e gera o recibo.</p>`);
+  $$('[data-p]').forEach(tr => tr.onclick = () => location.hash = `#/prestador/${tr.dataset.p}`);
+  $$('[data-pa]').forEach(b => b.onclick = () => { prFiltro.ativo = b.dataset.pa === '1'; rota(); });
+  $('#p-novo').onclick = () => dlgPrest(null);
+}
+function vPrestador(id) {
+  const c = C(id); if (!c) { tela('<div class="cartao">Prestador não encontrado. <a href="#/prestadores">Voltar</a></div>'); return; }
+  const x = c.extras || {};
+  const mul = S.multi.filter(m => m.colaborador_id === c.id && (+m.valor || m.pago)).sort((a, b) => b.mes.localeCompare(a.mes));
+  const av = pagosPessoa(c);
+  const linhas = [...mul.map(m => ({ d: m.pago_em || m.mes, desc: `Serviços de ${ymNomeE(Regras.addM(m.mes.slice(0, 7), -1))}` + (m.dias || m.horas ? ` (${[m.dias ? m.dias + ' dias' : '', m.horas ? m.horas + 'h' : ''].filter(Boolean).join(', ')})` : ''), v: m.valor, pago: m.pago, rec: Regras.addM(m.mes.slice(0, 7), -1) })),
+    ...av.map(p => ({ d: p.pago_em || p.vencimento, desc: (PCAT_NOME[p.categoria] || p.categoria) + (p.descricao ? ' · ' + p.descricao : ''), v: p.valor_pago || p.valor, pago: p.pago, id: p.id }))].sort((a, b) => (b.d || '').localeCompare(a.d || ''));
+  tela(`<p style="margin:0 0 10px"><a href="#/prestadores">← Prestadores</a></p>
+  <div class="ficha-topo"><span class="av grande">${esc(iniciais(c.nome))}</span><div class="info"><h1>${esc(nomeBonito(c.nome))}</h1>
+    <div class="linha"><span class="selo s-cinza">Prestador · ${esc(c.tipo)}</span>${c.ativo ? '' : '<span class="selo s-atr">Encerrado</span>'}<span>${esc(c.especialidade || c.funcao || '')}</span>${c.admissao ? `<span>· desde ${fData(c.admissao)}</span>` : ''}</div></div>
+    <div class="acoes"><button class="btn" id="p-pag">+ Lançar pagamento</button><button class="btn principal" id="p-edita">Editar cadastro</button></div></div>
+  <div class="grade g2">
+    <div class="cartao"><h3>Cadastro</h3><div class="dados">${[['O que faz', c.especialidade || c.funcao], ['CPF / CNPJ', c.cpf], ['Pix', c.pix], ['Telefone', c.telefone], ['Endereço', c.endereco], ['Dias e horário', x.horario], ['Valor', regraTxt(c)], ['Recebe por', x.forma], ['Contrato', x.contrato], ['Observações', c.obs]].map(([t, v]) => item(t, v)).join('')}</div></div>
+    <div class="cartao"><h3>Pagamentos</h3><ul class="lista">${linhas.map(l => `<li ${l.id ? `class="click" data-pg="${l.id}"` : ''}><span>${fData(l.d)}</span><span>${esc(l.desc)}</span><span class="dir"><b>${fMoeda(l.v)}</b><br>${l.pago ? '<span class="selo s-ok">pago</span>' : '<span class="selo s-cinza">em aberto</span>'}${l.rec && l.pago ? ` <button class="btn peq" data-rec="${l.rec}">🧾 Recibo</button>` : ''}</span></li>`).join('') || '<li class="vazio">Nenhum pagamento lançado.</li>'}</ul></div>
+  </div>`);
+  $('#p-edita').onclick = () => dlgPrest(c);
+  $('#p-pag').onclick = () => dlgPagEq(null, { pessoa: c.id, categoria: c.cobre_setor ? 'Folguistas e diárias' : 'Prestadores (equipe multi)' });
+  $$('[data-pg]').forEach(li => li.onclick = () => dlgPagEq(S.contas.find(z => z.id === li.dataset.pg)));
+  $$('[data-rec]').forEach(b => b.onclick = e => { e.stopPropagation(); abreRecibos([c.id], b.dataset.rec); });
+}
+function dlgPrest(c) {
+  const v = c || { tipo: 'Avulso', ativo: true, funcao: 'Equipe multi', extras: {} }, x = v.extras || {};
+  const FUN = ['Equipe multi', 'Serviços gerais', 'Gestão', ...S.setores.map(s => 'Folguista – ' + s.id)]; if (v.funcao && !FUN.includes(v.funcao)) FUN.push(v.funcao);
+  abreDialogo(`<h2>${c ? 'Editar prestador' : 'Novo prestador de serviço'}</h2><div class="form">
+    ${campo('Nome completo', 'nome', v.nome, { cls: 'c4', obrig: true })}${campo('Vínculo', 'tipo', v.tipo, { cls: 'c2', opcoes: [['Avulso', 'Autônomo (recibo)'], ['PJ', 'PJ / MEI (nota)'], ['Multi', 'Equipe multi']] })}
+    ${campo('Grupo', 'funcao', v.funcao, { cls: 'c3', opcoes: FUN })}${campo('O que faz', 'especialidade', v.especialidade, { cls: 'c3', extra: 'placeholder="Nutricionista, jardineiro…"' })}
+    ${campo('CPF ou CNPJ', 'cpf', v.cpf, { cls: 'c3' })}${campo('Pix', 'pix', v.pix, { cls: 'c3' })}
+    ${campo('Telefone', 'telefone', v.telefone, { cls: 'c3' })}${campo('Início', 'admissao', v.admissao, { tipo: 'date', cls: 'c3' })}
+    ${campo('Endereço', 'endereco', v.endereco, { cls: 'c6' })}
+    ${campo('Dias e horário', 'horario', x.horario, { cls: 'c6', extra: 'placeholder="Quintas, das 8h às 13h"' })}
+    ${campo('Recebe', 'regra_pagamento', v.regra_pagamento, { cls: 'c2', opcoes: [['', '—'], ['hora', 'por hora'], ['dia', 'por dia'], ['mes', 'por mês']] })}${campo('Valor (R$)', 'valor_regra', v.valor_regra, { tipo: 'number', cls: 'c2', extra: 'step="0.01"' })}
+    ${campo('Recebe por', 'forma', x.forma, { cls: 'c2', opcoes: ['', 'Recibo', 'Nota fiscal', 'Outro'] })}
+    ${campo('Contrato', 'contrato', x.contrato, { cls: 'c3', opcoes: ['', 'Assinado', 'Em elaboração', 'Não tem'] })}
+    <div class="c3"><label>&nbsp;</label><label><input type="checkbox" name="ativo" ${v.ativo ? 'checked' : ''} style="width:auto"> Ativo</label></div>
+    ${campo('Observações', 'obs', v.obs, { tipo: 'area', cls: 'c6' })}</div>
+    <div class="rodape-form"><button class="btn" data-fechar>Cancelar</button><button class="btn principal" type="submit">Salvar</button></div>`, async f => {
+    const { horario, forma, contrato, ...d } = f;
+    Object.assign(d, { nome: d.nome.toUpperCase(), valor_regra: d.valor_regra == null ? null : +d.valor_regra, extras: { ...(v.extras || {}), horario: horario || null, forma: forma || null, contrato: contrato || null } });
+    if (/^Folguista – /.test(d.funcao)) d.cobre_setor = d.funcao.replace('Folguista – ', ''); else if (c?.cobre_setor && !/^Folguista/.test(d.funcao)) d.cobre_setor = null;
+    if (!d.ativo && !v.demissao) d.demissao = hojeISO(); if (d.ativo) d.demissao = null;
+    if (c) await grava('colab', 'update', d, { id: c.id }); else { const [n] = await grava('colab', 'insert', d); location.hash = `#/prestador/${n.id}`; }
+    aviso('Cadastro salvo.'); rota();
+  });
+}
+function dlgPagEq(p, pre = {}) {
+  const pes = p ? (S.colab.find(c => mesmaPessoa(p.fornecedor, c))?.id || '') : (pre.pessoa || '');
+  const v = p || { categoria: pre.categoria || 'Folha – 13º', vencimento: hojeISO(), pago: true };
+  const ops = [['', '— Várias pessoas / folha toda —'], ...S.colab.slice().sort((a, b) => (b.ativo - a.ativo) || a.nome.localeCompare(b.nome)).map(c => [c.id, nomeBonito(c.nome) + (c.ativo ? '' : ' (desligado)')])];
+  abreDialogo(`<h2>${p ? 'Pagamento da equipe' : 'Lançar pagamento da equipe'}</h2><p class="dica" style="margin-top:-6px">13º, férias, rescisão, vale-transporte, diárias e outros pagamentos de pessoal. Não aparecem em Contas a Pagar.</p><div class="form">
+    ${campo('Pessoa', 'pessoa', pes, { cls: 'c4', opcoes: ops })}${campo('Tipo', 'categoria', v.categoria, { cls: 'c2', opcoes: PCAT_EQ.map(k => [k, PCAT_NOME[k]]) })}
+    ${campo('Descrição', 'descricao', v.descricao, { cls: 'c6', extra: 'placeholder="Ex.: 2ª parcela do 13º, VT de 14/12 a 07/01"' })}
+    ${campo('Data do pagamento', 'vencimento', v.pago_em || v.vencimento, { tipo: 'date', cls: 'c2', obrig: true })}${campo('Valor (R$)', 'valor', v.valor_pago || v.valor, { tipo: 'number', cls: 'c2', obrig: true, extra: 'step="0.01"' })}
+    <div class="c2"><label>&nbsp;</label><label><input type="checkbox" name="pago" ${v.pago ? 'checked' : ''} style="width:auto"> Já foi pago</label></div>
+    ${campo('Pago por / conta', 'conta', v.conta, { cls: 'c3', extra: 'placeholder="Dra. Rebeca, conta da empresa…"' })}${campo('Comprovante', 'comprovante', v.comprovante, { cls: 'c3', extra: 'placeholder="Onde está o comprovante"' })}
+    ${campo('Observações', 'obs', v.obs, { tipo: 'area', cls: 'c6' })}</div>
+    <div class="rodape-form">${p ? '<button class="btn perigo" id="pg-apaga" style="margin-right:auto">Apagar</button>' : ''}<button class="btn" data-fechar>Cancelar</button><button class="btn principal" type="submit">Salvar</button></div>`, async f => {
+    const c = C(f.pessoa); const val = +f.valor;
+    const d = { fornecedor: c ? nomeBonito(c.nome) : (f.descricao || PCAT_NOME[f.categoria]), categoria: f.categoria, descricao: f.descricao || null, documento: 'Pix', competencia: f.vencimento.slice(0, 7) + '-01', vencimento: f.vencimento, valor: val,
+      pago: !!f.pago, pago_em: f.pago ? f.vencimento : null, valor_pago: f.pago ? val : null, conta: f.conta || null, comprovante: f.comprovante || null, obs: f.obs || null };
+    if (p) await grava('contas', 'update', d, { id: p.id }); else await grava('contas', 'insert', { ...d, recorrente: null });
+    aviso('Pagamento salvo.'); rota();
+  });
+  if (p) $('#pg-apaga').onclick = async e => { e.preventDefault(); if (!confirm('Apagar este pagamento?')) return; try { await grava('contas', 'delete', null, { id: p.id }); $('#dlg').close(); aviso('Pagamento apagado.'); rota(); } catch (er) { erroBanco(er); } };
+}
+let pgFiltro = { cat: '' };
+function vPagEquipe(ymP) {
+  const ym = ymOk(ymP), E = EQ(), ymT = Regras.addM(ym, -1);
+  const L = pagEquipe().filter(x => yms(x.pago_em || x.vencimento || '') === ym && (!pgFiltro.cat || x.categoria === pgFiltro.cat)).sort((a, b) => (a.pago_em || a.vencimento).localeCompare(b.pago_em || b.vencimento));
+  const tot = {}; pagEquipe().filter(x => yms(x.pago_em || x.vencimento || '') === ym).forEach(x => tot[x.categoria] = (tot[x.categoria] || 0) + (+x.valor_pago || +x.valor || 0));
+  let folha = 0; try { folha = E.totMes(ymT).tot; } catch (_) {}
+  tela(`<div class="cabeca"><div><h1>Pagamentos da equipe</h1><p>${ymNomeE(ym)} · 13º, férias, rescisões, vale-transporte e diárias (o salário do mês fica em <a href="#/fechamento/${ymT}">Fechamento</a>)</p></div>
+    <div class="acoes"><a class="btn" href="#/pagamentos-equipe/${Regras.addM(ym, -1)}">← ${MESES[+Regras.addM(ym, -1).slice(5) - 1]}</a><a class="btn" href="#/pagamentos-equipe/${Regras.addM(ym, 1)}">${MESES[+Regras.addM(ym, 1).slice(5) - 1]} →</a><button class="btn principal" id="pg-novo">+ Lançar pagamento</button></div></div>
+  <div class="grade g4" style="margin-bottom:14px"><a class="kpi" href="#/fechamento/${ymT}"><b>${fMoeda(folha)}</b><span>salários e extras (Fechamento)</span></a>
+    ${['Folha – 13º', 'Férias', 'Rescisões'].map(k => `<div class="kpi"><b>${fMoeda(tot[k] || 0)}</b><span>${PCAT_NOME[k]}</span></div>`).join('')}</div>
+  <div class="filtros"><div class="chips"><button class="chip ${!pgFiltro.cat ? 'on' : ''}" data-pc="">Todos</button>${PCAT_EQ.filter(k => tot[k] || pgFiltro.cat === k).map(k => `<button class="chip ${pgFiltro.cat === k ? 'on' : ''}" data-pc="${k}">${PCAT_NOME[k]} · ${fMoeda(tot[k] || 0)}</button>`).join('')}</div></div>
+  <div class="cartao"><div class="rolagem"><table class="tab"><thead><tr><th>Data</th><th>Pessoa</th><th>Tipo</th><th>Descrição</th><th class="num">Valor</th><th>Situação</th></tr></thead><tbody>
+  ${L.map(x => { const c = S.colab.find(z => mesmaPessoa(x.fornecedor, z)); return `<tr class="click" data-pg="${x.id}"><td>${fData(x.pago_em || x.vencimento)}</td><td>${c ? `<a href="#/colaborador/${c.id}">${esc(nomeBonito(c.nome))}</a>` : esc(x.fornecedor)}</td><td>${esc(PCAT_NOME[x.categoria] || x.categoria)}</td><td>${esc(x.descricao || '')}</td><td class="num"><b>${fMoeda(x.valor_pago || x.valor)}</b></td><td>${x.pago ? '<span class="selo s-ok">pago</span>' : '<span class="selo s-cinza">em aberto</span>'}</td></tr>`; }).join('') || '<tr><td colspan="6" class="vazio">Nenhum pagamento lançado neste mês.</td></tr>'}
+  </tbody><tfoot><tr><th colspan="4">Total</th><th class="num">${fMoeda(L.reduce((s, x) => s + (+x.valor_pago || +x.valor || 0), 0))}</th><th></th></tr></tfoot></table></div></div>`);
+  $$('[data-pc]').forEach(b => b.onclick = () => { pgFiltro.cat = b.dataset.pc; rota(); });
+  $$('tr[data-pg]').forEach(tr => tr.onclick = e => { if (e.target.closest('a')) return; dlgPagEq(S.contas.find(z => z.id === tr.dataset.pg)); });
+  $('#pg-novo').onclick = () => dlgPagEq(null);
+}
+function cartaoPagPessoa(c) {
+  const E = EQ(), hj = ymHoje();
+  const meses = [0, 1, 2, 3].map(i => Regras.addM(hj, -1 - i)).map(ymT => { let l = null; try { l = E.linha(c, ymT); } catch (_) {} return { ymT, l }; }).filter(m => m.l && m.l.total > 0.004);
+  const av = pagosPessoa(c);
+  return `<div class="cartao"><h3>Pagamentos <button class="btn peq dir" id="c-pag" style="float:right">+ Lançar</button></h3><ul class="lista">
+    ${meses.map(m => `<li><span>Salário de ${ymNomeE(m.ymT)}</span><span class="dir"><b>${fMoeda(m.l.total)}</b><br>${m.l.pago ? '<span class="selo s-ok">pago</span>' : `<a href="#/fechamento/${m.ymT}" class="selo s-cinza">em aberto</a>`}</span></li>`).join('')}
+    ${av.map(p => `<li class="click" data-pg="${p.id}"><span>${fData(p.pago_em || p.vencimento)}</span><span>${esc(PCAT_NOME[p.categoria] || p.categoria)}${p.descricao ? ' · ' + esc(p.descricao) : ''}</span><span class="dir"><b>${fMoeda(p.valor_pago || p.valor)}</b><br>${p.pago ? '<span class="selo s-ok">pago</span>' : '<span class="selo s-cinza">em aberto</span>'}</span></li>`).join('')}
+    ${!meses.length && !av.length ? '<li class="vazio">Nenhum pagamento.</li>' : ''}</ul>
+    ${!c.ativo ? `<p class="dica">Desligado${c.demissao ? ' em ' + fData(c.demissao) : ''}. Lance a rescisão com "+ Lançar" (tipo Rescisão).</p>` : ''}</div>`;
+}
+function ligaPagPessoa(c) {
+  const b = $('#c-pag'); if (b) b.onclick = () => dlgPagEq(null, { pessoa: c.id, categoria: c.ativo ? 'Folha – 13º' : 'Rescisões' });
+  $$('li[data-pg]').forEach(li => li.onclick = () => dlgPagEq(S.contas.find(z => z.id === li.dataset.pg)));
+}
