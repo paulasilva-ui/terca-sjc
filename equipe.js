@@ -570,7 +570,7 @@ const pagosPessoa = c => pagEquipe().filter(x => mesmaPessoa(x.fornecedor, c)).s
 const grupoPrest = c => c.funcao === 'Gestão' ? 'Gestão' : (c.cobre_setor || /folguista|diarista/i.test(c.funcao || '')) ? 'Folguistas e diaristas' : /multi/i.test(c.funcao || '') && !/jardin/i.test((c.especialidade || '') + (c.obs || '')) ? 'Equipe multi' : 'Outros serviços';
 const ORD_GP = ['Equipe multi', 'Folguistas e diaristas', 'Outros serviços', 'Gestão'];
 const regraTxt = c => c.regra_pagamento ? `${fMoeda(c.valor_regra)} por ${{ hora: 'hora', dia: 'dia', mes: 'mês' }[c.regra_pagamento] || c.regra_pagamento}` : '—';
-function situacaoMes(c, ymPg) {
+function sitPrestMes(c, ymPg) {
   const m = S.multi.find(x => x.mes === ymPg + '-01' && x.colaborador_id === c.id);
   if (m?.pago) return { ok: true, txt: `pago em ${fData(m.pago_em).slice(0, 5)}`, valor: m.valor };
   const av = pagosPessoa(c).filter(x => x.pago && yms(x.pago_em || x.vencimento) === ymPg);
@@ -583,7 +583,7 @@ function vPrestadores() {
   const ymPg = ymHoje(), ymT = Regras.addM(ymPg, -1);
   const L = S.colab.filter(c => ehPrest(c) && (prFiltro.ativo ? c.ativo : !c.ativo));
   const g = {}; L.forEach(c => (g[grupoPrest(c)] = g[grupoPrest(c)] || []).push(c));
-  const sits = L.filter(c => c.ativo).map(c => situacaoMes(c, ymPg));
+  const sits = L.filter(c => c.ativo).map(c => sitPrestMes(c, ymPg));
   tela(`<div class="cabeca"><div><h1>Prestadores de serviço</h1><p>${S.colab.filter(c => ehPrest(c) && c.ativo).length} ativos · pagamento de ${MESES[+ymPg.slice(5) - 1]} (serviços de ${MESES[+ymT.slice(5) - 1]})</p></div>
     <div class="acoes"><a class="btn" href="#/fechamento/${ymT}">Valores do mês (Fechamento)</a><button class="btn principal" id="p-novo">+ Novo prestador</button></div></div>
   <div class="grade g3" style="margin-bottom:14px"><div class="kpi"><b>${sits.filter(s => s.ok).length}/${sits.length}</b><span>já receberam em ${MESES[+ymPg.slice(5) - 1]}</span></div>
@@ -592,7 +592,7 @@ function vPrestadores() {
   <div class="filtros"><div class="chips"><button class="chip ${prFiltro.ativo ? 'on' : ''}" data-pa="1">Ativos</button><button class="chip ${!prFiltro.ativo ? 'on' : ''}" data-pa="0">Encerrados</button></div></div>
   ${Object.keys(g).sort((a, b) => (ORD_GP.indexOf(a) + 9) % 9 - (ORD_GP.indexOf(b) + 9) % 9).map(k => `<div class="cartao" style="margin-top:14px"><h3>${esc(k)} <small style="color:var(--soft);font-weight:400">(${g[k].length})</small></h3><div class="rolagem"><table class="tab">
     <thead><tr><th>Nome</th><th>O que faz</th><th>Valor</th><th>Recebe por</th><th>Contrato</th><th>Pix</th><th>${MESES[+ymPg.slice(5) - 1]}</th></tr></thead><tbody>
-    ${g[k].sort((a, b) => a.nome.localeCompare(b.nome)).map(c => { const s = situacaoMes(c, ymPg), x = c.extras || {};
+    ${g[k].sort((a, b) => a.nome.localeCompare(b.nome)).map(c => { const s = sitPrestMes(c, ymPg), x = c.extras || {};
       return `<tr class="click" data-p="${c.id}"><td><b>${esc(nomeBonito(c.nome))}</b></td><td>${esc(c.especialidade || c.funcao || '')}${x.horario ? `<small class="d">${esc(x.horario)}</small>` : ''}</td><td>${regraTxt(c)}</td><td>${esc(x.forma || '—')}</td><td>${esc(x.contrato || '—')}</td><td>${esc(c.pix || '—')}</td>
       <td>${s.ok ? `<span class="selo s-ok">✓ ${s.txt}</span>` : `<span class="selo s-cinza">${s.txt}</span>`}${+s.valor ? `<small class="d">${fMoeda(s.valor)}</small>` : ''}</td></tr>`; }).join('')}</tbody></table></div></div>`).join('') || '<p class="vazio">Nenhum prestador.</p>'}
   <p class="dica">Os valores de cada mês (dias e horas trabalhados) são calculados em <a href="#/fechamento/${ymT}">Fechamento</a>. Lá você marca como pago e gera o recibo.</p>`);
