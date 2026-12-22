@@ -6,7 +6,7 @@ const CP_CATS = ['Aluguel e IPTU', 'Franquia e marketing', 'Empréstimos e banco
   'Compras diversas', 'Reembolsos', 'Outros'];
 // Pagamentos de pessoas (folha, 13º, rescisões, diárias e equipe multi) ficam na área de Colaboradores: não aparecem aqui
 const CP_FOLHA = ['Folguistas e diárias', 'Prestadores (equipe multi)', 'Folha – salários', 'Folha – 13º', 'Rescisões'];
-const cpBase = () => cpBase().filter(c => !CP_FOLHA.includes(c.categoria));
+const cpBase = () => S.contas.filter(c => !CP_FOLHA.includes(c.categoria));
 const CP_DOCS = ['Boleto', 'Nota fiscal', 'PIX', 'Fatura', 'Guia de imposto', 'Recibo', 'Outro'];
 const CP_CONTAS = ['Empresa (Galibert PJ)', 'Dra. Rebeca (PF)'];
 const CP_REC = [['', 'Não repete'], ['semanal', 'Toda semana'], ['mensal', 'Todo mês']];
