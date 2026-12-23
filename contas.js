@@ -95,7 +95,7 @@ function vContasMes(ymP) {
   const cats2 = [...new Set([...CP_CATS, ...cpBase().map(c => c.categoria)])];
   tela(`<div class="cabeca"><div><h1>Contas de ${cpYmNome(ym)}</h1><p>Tudo o que venceu (ou foi pago) no mês. Clique numa linha para ver, corrigir ou marcar como paga.</p></div>
     <div class="acoes"><a class="btn" href="#/contas-mes/${cpYmMais(ym, -1)}">← ${MESES[+cpYmMais(ym, -1).slice(5) - 1]}</a><a class="btn" href="#/contas-mes/${cpYmMais(ym, 1)}">${MESES[+cpYmMais(ym, 1).slice(5) - 1]} →</a>
-      <button class="btn" id="cp-csv">Baixar para Excel</button><button class="btn" onclick="window.print()">Imprimir</button><button class="btn principal" id="cp-novo">+ Nova conta</button></div></div>
+      <button class="btn" id="cp-rel">📄 Relatório em PDF</button><button class="btn" id="cp-csv">Baixar para Excel</button><button class="btn principal" id="cp-novo">+ Nova conta</button></div></div>
   <div class="grade g4" style="margin-bottom:14px">
     <div class="kpi"><b>${fMoeda(totPago)}</b><span>pago no mês (${pagas.length})</span></div>
     <div class="kpi ${abertas.some(c => cpStatus(c).k === 'vencida') ? 'alerta' : ''}"><b>${fMoeda(cpSoma(abertas))}</b><span>em aberto (${abertas.length})</span></div>
@@ -117,6 +117,7 @@ function vContasMes(ymP) {
   $('#cp-st').onchange = e => { cpFiltro.st = e.target.value; rota(); };
   $('#cp-cat').onchange = e => { cpFiltro.cat = e.target.value; rota(); };
   $$('tr[data-c]').forEach(tr => tr.onclick = () => dlgConta(S.contas.find(c => c.id === tr.dataset.c)));
+  $('#cp-rel').onclick = () => relContasMes(ym);
   $('#cp-csv').onclick = () => {
     const n = v => v == null ? '' : String(Number(v).toFixed(2)).replace('.', ',');
     const linhas = [['Vencimento', 'Fornecedor', 'Descrição', 'Categoria', 'Documento', 'Valor', 'Paga', 'Pago em', 'Valor pago', 'Saiu da conta', 'Comprovante', 'Observação']]
@@ -244,4 +245,31 @@ function msgDoutora(L) {
     if (f.marcar) for (const c of L.filter(c => !c.enviado_em)) await grava('contas', 'update', { enviado_em: hojeISO() }, { id: c.id });
     aviso('Mensagem copiada. Cole no grupo Demandas.'); rota();
   });
+}
+
+// ---------- relatório do mês (PDF) ----------
+function relContasMes(ym) {
+  const fim = ym + '-31', pagoRef = c => c.pago_em || c.vencimento || '';
+  const pagas = cpBase().filter(c => c.pago && cpYm(pagoRef(c)) === ym).sort((a, b) => a.categoria.localeCompare(b.categoria) || pagoRef(a).localeCompare(pagoRef(b)));
+  const abertas = cpBase().filter(c => !c.pago && c.vencimento && c.vencimento <= fim).sort((a, b) => a.vencimento.localeCompare(b.vencimento));
+  const tot = cpSoma(pagas), totA = cpSoma(abertas.filter(c => c.valor != null));
+  const cats = {}; pagas.forEach(c => (cats[c.categoria] = cats[c.categoria] || []).push(c));
+  const ordem = Object.keys(cats).sort((a, b) => cpSoma(cats[b]) - cpSoma(cats[a]));
+  const quem = {}; pagas.forEach(c => { const k = c.conta || 'Não informado'; quem[k] = (quem[k] || 0) + (Number(cpVal(c)) || 0); });
+  const linha = c => `<tr><td>${fData(pagoRef(c))}</td><td><b>${esc(c.fornecedor)}</b>${c.descricao ? `<div class="obs">${esc(c.descricao)}</div>` : ''}</td><td>${fData(c.vencimento)}</td><td>${esc(c.conta || '')}</td><td class="n">${fMoeda(cpVal(c))}</td></tr>`;
+  const body = `<div class="top"><div><h1>Contas pagas · ${cpYmNome(ym)}</h1><div class="sub">Despesas da casa (não inclui salários, 13º, férias, rescisões e prestadores)</div></div><div class="org">Terça da Serra SJC<span>Galibert Aquino Instituição para Idosos LTDA</span></div></div>
+  <div class="k"><div><small>Total pago no mês</small><b>${fMoeda(tot)}</b></div><div><small>Contas pagas</small><b>${pagas.length}</b></div><div><small>Em aberto até o fim do mês</small><b>${fMoeda(totA)}</b></div><div><small>Contas em aberto</small><b>${abertas.length}</b></div></div>
+  <h2>Resumo por tipo de despesa</h2><table><thead><tr><th>Tipo de despesa</th><th class="n">Contas</th><th class="n">Valor pago</th><th class="n">%</th></tr></thead><tbody>
+  ${ordem.map(k => `<tr><td>${esc(k)}</td><td class="n">${cats[k].length}</td><td class="n">${fMoeda(cpSoma(cats[k]))}</td><td class="n">${tot ? (cpSoma(cats[k]) / tot * 100).toFixed(1).replace('.', ',') + '%' : ''}</td></tr>`).join('')}
+  <tr class="t"><td>Total</td><td class="n">${pagas.length}</td><td class="n">${fMoeda(tot)}</td><td class="n">100%</td></tr></tbody></table>
+  ${Object.keys(quem).length > 1 ? `<h2>Quem pagou</h2><table><tbody>${Object.entries(quem).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="n">${fMoeda(v)}</td></tr>`).join('')}</tbody></table>` : ''}
+  <h2>Contas pagas, por tipo de despesa</h2><table><thead><tr><th style="width:12%">Pago em</th><th>Fornecedor</th><th style="width:12%">Vencimento</th><th style="width:24%">Pago por</th><th class="n" style="width:14%">Valor</th></tr></thead><tbody>
+  ${ordem.map(k => `<tr class="t"><td colspan="4">${esc(k)}</td><td class="n">${fMoeda(cpSoma(cats[k]))}</td></tr>${cats[k].map(linha).join('')}`).join('') || '<tr><td colspan="5">Nenhuma conta paga neste mês.</td></tr>'}
+  <tr class="t"><td colspan="4">Total pago em ${cpYmNome(ym)}</td><td class="n">${fMoeda(tot)}</td></tr></tbody></table>
+  <h2>Em aberto (vencimento até ${fData(ym + '-' + String(new Date(+ym.slice(0, 4), +ym.slice(5), 0).getDate()).padStart(2, '0'))})</h2>
+  ${abertas.length ? `<table><thead><tr><th style="width:12%">Vencimento</th><th>Fornecedor</th><th>Tipo de despesa</th><th class="n" style="width:14%">Valor</th></tr></thead><tbody>
+  ${abertas.map(c => `<tr><td>${fData(c.vencimento)}</td><td><b>${esc(c.fornecedor)}</b>${c.descricao ? `<div class="obs">${esc(c.descricao)}</div>` : ''}</td><td>${esc(c.categoria)}</td><td class="n">${c.valor == null ? 'a conferir' : fMoeda(c.valor)}</td></tr>`).join('')}
+  <tr class="t"><td colspan="3">Total em aberto</td><td class="n">${fMoeda(totA)}</td></tr></tbody></table>` : '<p>Nenhuma conta em aberto. 🎉</p>'}
+  <div class="ft">Gerado em ${new Date().toLocaleDateString('pt-BR')} pelo sistema Terça da Serra SJC.</div>`;
+  abreJanela(`Contas pagas - ${cpYmNome(ym)}`, body, RCSS);
 }
