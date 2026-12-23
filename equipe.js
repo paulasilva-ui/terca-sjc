@@ -292,9 +292,9 @@ function vApontamentos(ymP) {
   const ym = ymOk(ymP), E = EQ();
   const L = S.apont.filter(a => yms(a.data) === ym && (!apFiltro.p || a.colaborador_id === apFiltro.p) && (!apFiltro.t || a.tipo === apFiltro.t))
     .sort((a, b) => a.data.localeCompare(b.data) || (C(a.colaborador_id)?.nome || '').localeCompare(C(b.colaborador_id)?.nome || ''));
-  const extras = S.apont.filter(a => yms(a.data) === ym && a.tipo === 'E' && (!apFiltro.p || a.colaborador_id === apFiltro.p)).sort((a, b) => a.data.localeCompare(b.data));
+  const extras = S.apont.filter(a => yms(a.data) === ym && a.tipo === 'E' && !ehPrest(C(a.colaborador_id)) && (!apFiltro.p || a.colaborador_id === apFiltro.p)).sort((a, b) => a.data.localeCompare(b.data));
   const hExtras = extras.reduce((t, a) => t + E.hExtraAp(a), 0);
-  const cont = {}; S.apont.filter(a => yms(a.data) === ym).forEach(a => cont[a.tipo] = (cont[a.tipo] || 0) + 1);
+  const cont = {}; S.apont.filter(a => yms(a.data) === ym && !ehPrest(C(a.colaborador_id))).forEach(a => cont[a.tipo] = (cont[a.tipo] || 0) + 1);
   const pessoas = S.colab.filter(c => c.ativo || S.apont.some(a => a.colaborador_id === c.id && yms(a.data) === ym)).sort((a, b) => a.nome.localeCompare(b.nome));
   tela(`<div class="cabeca"><div><h1>Apontamentos</h1><p><b>${ymNomeE(ym)}</b> · o que aconteceu de verdade: plantões e dias extras, faltas, atestados, atrasos e abandonos. Não mexe na escala.</p></div>
     <div class="acoes"><a class="btn" href="#/apontamentos/${Regras.addM(ym, -1)}">← ${MESES[+Regras.addM(ym, -1).slice(5) - 1]}</a><a class="btn" href="#/apontamentos/${Regras.addM(ym, 1)}">${MESES[+Regras.addM(ym, 1).slice(5) - 1]} →</a><button class="btn principal" id="a-novo">+ Novo apontamento</button></div></div>
