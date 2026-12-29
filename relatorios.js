@@ -4,7 +4,7 @@
 const RCSS = `@page{size:A4 portrait;margin:14mm 12mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font:11px/1.4 "Segoe UI",Arial,sans-serif;color:#22251c;margin:0}
 .top{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #5f6f34;padding-bottom:8px;margin-bottom:12px}h1{margin:0;color:#5f6f34;font-size:20px}.sub{color:#666b5c;font-size:11px}.org{text-align:right;color:#5f6f34;font-weight:700;font-size:13px}.org span{display:block;font-weight:400;color:#666b5c;font-size:10px}
 h2{font-size:12.5px;color:#5f6f34;text-transform:uppercase;letter-spacing:.04em;margin:16px 0 6px}table{width:100%;border-collapse:collapse}th{background:#eef0e4;color:#5f6f34;font-size:9.5px;text-transform:uppercase;text-align:left;padding:5px 6px}
-td{padding:5px 6px;border-bottom:1px solid #e2e3d8;vertical-align:top}td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}tr.t td{background:#eef0e4;font-weight:700}tr.z td{color:#9a9c8c}
+td{padding:5px 6px;border-bottom:1px solid #e2e3d8;vertical-align:top}td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}td.c,th.c{text-align:center;font-variant-numeric:tabular-nums}tr.t td{background:#eef0e4;font-weight:700}tr.z td{color:#9a9c8c}
 .k{display:flex;gap:10px;margin:4px 0 6px}.k div{flex:1;border:1px solid #d9dacf;border-radius:8px;padding:7px 10px}.k small{display:block;color:#666b5c;font-size:9.5px}.k b{font-size:16px}
 .al{background:#fbefd2;color:#6b4500;border-radius:6px;padding:6px 9px;margin:6px 0}.obs{font-size:9.5px;color:#666b5c}.ass{margin-top:38px;display:flex;gap:60px}.ass div{flex:1;border-top:1px solid #22251c;padding-top:4px;text-align:center;font-size:10px}
 .ft{margin-top:14px;font-size:9px;color:#8b8d7e}@media screen{body{padding:20px;max-width:1000px;margin:auto}}`;
@@ -27,7 +27,7 @@ function docRH(ymT) {
   const L = E.listaCLT(ymT).filter(c => c.ativo || S.escala.some(r => r.colaborador_id === c.id && r.data.startsWith(ymT)));
   let tE = 0, tH = 0, tF = 0; const det = [], oc = [];
   let h = cabR('Apontamentos do mês – ' + ymNomeE(ymT), `Horas extras, faltas e ocorrências · período de 01/${ymT.slice(5)}/${ymT.slice(0, 4)} a ${n}/${ymT.slice(5)}/${ymT.slice(0, 4)} · emitido em ${fData(hojeISO())}`);
-  h += `<table><tr><th>Funcionário</th><th>Função</th><th class="n">Plantões extras</th><th class="n">Horas extras</th><th>Faltas injustificadas</th><th>Abandono / atraso</th><th>Férias / afastamento</th></tr>`;
+  h += `<table><tr><th>Funcionário</th><th>Função</th><th class="c">Plantões extras</th><th class="c">Horas extras</th><th class="c">Faltas injustificadas</th><th class="c">Abandono / atraso</th><th class="c">Férias / afastamento</th></tr>`;
   for (const c of L) {
     const s = E.stats(c, ymT), ds = k => s.dF.filter(x => x[1] === k).map(x => x[0]), fi = ds('FI'), ab = ds('AB'), at = ds('AT');
     tE += s.E; tH += s.hE; tF += s.dF.length;
@@ -41,11 +41,11 @@ function docRH(ymT) {
     for (const [d, k] of s.dF) { const x = E.info(c, ymT, d); oc.push([d, c.nome, NOMES_AP[k], (k === 'AT' || k === 'AB') ? (x.h != null ? fH(x.h) : 'a informar') : '—', [x.mot || '', x.nd ? 'não descontar' : '', x.dec ? 'aguardando decisão da doutora' : ''].filter(Boolean).join(' · ')]); }
     const dl = a => a.length ? a.length + ' (dia' + (a.length > 1 ? 's ' : ' ') + a.join(', ') + ')' : '—';
     if (!s.E && !s.hX && !fi.length && !ab.length && !at.length && !s.FE && !s.AF) continue;
-    h += `<tr><td><b>${esc(nomeBonito(c.nome))}</b></td><td>${esc(c.funcao || '')}</td><td class="n">${s.E || '—'}</td><td class="n">${s.hE ? fH(s.hE) : '—'}</td><td>${dl(fi)}</td>
-      <td>${ab.length || at.length ? [ab.length ? 'abandono: ' + ab.join(', ') : '', at.length ? 'atraso/saída: ' + at.join(', ') : ''].filter(Boolean).join(' · ') + (s.hAT ? ' (' + fH(s.hAT) + 'h)' : '') + (s.semH ? ' ⚠ horas a informar' : '') : '—'}</td>
-      <td>${[s.FE ? 'férias: ' + s.FE + ' dias' : '', s.AF ? 'afastamento: ' + s.AF + ' dias' : ''].filter(Boolean).join(' · ') || '—'}</td></tr>`;
+    h += `<tr><td><b>${esc(nomeBonito(c.nome))}</b></td><td>${esc(c.funcao || '')}</td><td class="c">${s.E || '—'}</td><td class="c">${s.hE ? fH(s.hE) : '—'}</td><td class="c">${dl(fi)}</td>
+      <td class="c">${ab.length || at.length ? [ab.length ? 'abandono: ' + ab.join(', ') : '', at.length ? 'atraso/saída: ' + at.join(', ') : ''].filter(Boolean).join(' · ') + (s.hAT ? ' (' + fH(s.hAT) + 'h)' : '') + (s.semH ? ' ⚠ horas a informar' : '') : '—'}</td>
+      <td class="c">${[s.FE ? 'férias: ' + s.FE + ' dias' : '', s.AF ? 'afastamento: ' + s.AF + ' dias' : ''].filter(Boolean).join(' · ') || '—'}</td></tr>`;
   }
-  h += `<tr class="t"><td colspan="2">Total</td><td class="n">${tE}</td><td class="n">${fH(tH)}</td><td colspan="3">${tF} ocorrência(s) — detalhes abaixo</td></tr></table>`;
+  h += `<tr class="t"><td colspan="2">Total</td><td class="c">${tE}</td><td class="c">${fH(tH)}</td><td colspan="3" class="c">${tF} ocorrência(s) — detalhes abaixo</td></tr></table>`;
   if (det.length) { det.sort((a, b) => a[0] - b[0] || a[1].localeCompare(b[1])); h += `<h2>Detalhe das horas extras</h2><table><tr><th>Data</th><th>Funcionário</th><th class="n">Horas</th><th>Motivo</th></tr>${det.map(([d, nm, hr, m]) => `<tr><td>${dmy(ymT, d)}</td><td>${esc(nomeBonito(nm))}</td><td class="n">${fH(hr)}</td><td>${esc(m) || '—'}</td></tr>`).join('')}</table>`; }
   if (oc.length) { oc.sort((a, b) => a[0] - b[0] || a[1].localeCompare(b[1])); h += `<h2>Detalhe das faltas, atrasos e abandonos</h2><table><tr><th>Data</th><th>Funcionário</th><th>Ocorrência</th><th class="n">Horas</th><th>Observação</th></tr>${oc.map(([d, nm, t, hr, m]) => `<tr><td>${dmy(ymT, d)}</td><td>${esc(nomeBonito(nm))}</td><td>${t}</td><td class="n">${hr}</td><td>${esc(m) || '—'}</td></tr>`).join('')}</table>`; }
   if (!tE && !tH && !tF) h += `<div class="al">Nenhuma hora extra ou falta lançada em ${ymNomeE(ymT)}.</div>`;
