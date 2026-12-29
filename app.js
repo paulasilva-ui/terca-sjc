@@ -174,9 +174,10 @@ function rota() {
     else { a = MES_SEL; history.replaceState(null, '', `#/${r}/${a}${b ? '/' + b : ''}`); }
   }
   if (r === 'pedidos' && !ehGestao()) r = 'inicio';
-  const COLAB = ['colaboradores', 'equipe', 'colaborador', 'escala', 'apontamentos', 'fechamento', 'relatorios', 'prestadores', 'prestador', 'pagamentos-equipe'];
+  const COLAB = ['colaboradores', 'equipe', 'colaborador', 'escala', 'apontamentos', 'fechamento', 'relatorios', 'prestadores', 'prestador', 'pagamentos-equipe', 'documentos-franquia'];
   const gC = $('#menu .grupo[data-area="colab"]');
   if (gC && !gC.querySelector('[data-r="prestadores"]')) { const eq = gC.querySelector('[data-r="equipe"]'); eq.insertAdjacentHTML('afterend', '<a href="#/prestadores" data-r="prestadores">Prestadores</a><a href="#/pagamentos-equipe" data-r="pagamentos-equipe">Pagamentos</a>'); }
+  if (gC && !gC.querySelector('[data-r="documentos-franquia"]')) gC.insertAdjacentHTML('beforeend', '<a href="#/documentos-franquia" data-r="documentos-franquia">Documentos da franquia</a>');
   const CONTAS = ['contas', 'contas-mes', 'contas-forn'];
   if (r !== 'pedidos') areaAtual = COLAB.includes(r) ? 'colab' : CONTAS.includes(r) ? 'contas' : 'hosp';
   const sub = { hospede: 'hospedes', colaborador: (typeof ehPrest === 'function' && ehPrest(C(a))) ? 'prestadores' : 'equipe', prestador: 'prestadores', relatorio: 'financeiro', contratos: 'financeiro', contrato: 'financeiro' }[r] || r;
@@ -188,7 +189,7 @@ function rota() {
     relatorio: () => vRelatorio(a), contratos: vContratos, contrato: () => vContrato(a), relatorios: () => vRelEquipe(a),
     equipe: vEquipe, colaborador: () => vColaborador(a), escala: () => vEscala(a, b), apontamentos: () => vApontamentos(a), fechamento: () => vFechamento(a),
     contas: vContas, 'contas-mes': () => vContasMes(a), 'contas-forn': vContasForn,
-    prestadores: vPrestadores, prestador: () => vPrestador(a), 'pagamentos-equipe': () => vPagEquipe(a) };
+    prestadores: vPrestadores, prestador: () => vPrestador(a), 'pagamentos-equipe': () => vPagEquipe(a), 'documentos-franquia': vDocsFranquia };
   (V[r] || vInicio)();
   tiraSetasDeMes(); montaMesGlobal(r);
   window.scrollTo(0, 0);

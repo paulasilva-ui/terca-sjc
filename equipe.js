@@ -469,7 +469,7 @@ function vColaborador(id) {
     ${cartaoPagPessoa(c)}
   </div>`);
   $('#c-edita').onclick = () => dlgColab(c);
-  $('#c-termo').onclick = () => termoRegimento(c);
+  $('#c-termo').onclick = () => abreDocFranquia('regimento-colab', c.id);
   ligaPagPessoa(c);
 }
 function dlgColab(c) {
@@ -706,21 +706,41 @@ async function carregaPdfLib() {
   try { _pdfLib = await import('https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/+esm'); } catch (_) { throw new Error('Não consegui carregar o gerador de PDF. Confira a internet.'); }
   return _pdfLib;
 }
-async function termoRegimento(c) {
-  const w = window.open('', '_blank'); if (w) w.document.write('<p style="font:16px sans-serif;padding:20px">Gerando o termo…</p>');
+// Documentos da franquia: cada modelo é um PDF com campos, guardado em modelos/. "empresa" preenche a parte da casa; "pessoa" preenche os dados do colaborador (opcional).
+const fCPF = v => { const d = String(v || '').replace(/\D/g, ''); return d.length === 11 ? d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : (v || ''); };
+const gestora = () => S.colab.find(x => x.ativo && x.funcao === 'Gestão') || {};
+const DOCS_FRANQUIA = [
+  { id: 'regimento-colab', titulo: 'Termo de recebimento do Regimento Interno – Colaborador', desc: 'Versão 2025/2026. O colaborador assina que recebeu o Regimento Interno; a casa assina que entregou.', arquivo: 'modelos/termo-regimento-colaborador.pdf',
+    empresa: set => { const g = gestora(); set('Nome', nomeBonito(g.nome || '')); set('CPF', fCPF(g.cpf)); set('Função', 'Gestora da unidade'); set('Texto4', 'São José dos Campos'); const hj = new Date(); set('Texto5', String(hj.getDate())); set('Texto6', MESES[hj.getMonth()]); set('Texto7', String(hj.getFullYear())); },
+    pessoa: (set, c) => { set('Texto1', nomeBonito(c.nome)); set('Texto2', c.rg); set('Texto3', fCPF(c.cpf)); },
+    fonte: { Nome: 9, CPF: 9, 'Função': 9 } }
+];
+async function geraDocFranquia(doc, c) {
+  const L = await carregaPdfLib();
+  const bytes = await (await fetch(doc.arquivo + '?v=1')).arrayBuffer();
+  const pdf = await L.PDFDocument.load(bytes), form = pdf.getForm();
+  const set = (k, v) => { try { const f = form.getTextField(k); f.setText(v || ''); if (doc.fonte && doc.fonte[k]) f.setFontSize(doc.fonte[k]); } catch (_) {} };
+  doc.empresa(set); if (c && doc.pessoa) doc.pessoa(set, c);
+  return URL.createObjectURL(new Blob([await pdf.save()], { type: 'application/pdf' }));
+}
+async function abreDocFranquia(id, cid) {
+  const doc = DOCS_FRANQUIA.find(d => d.id === id), c = cid ? C(cid) : null;
+  abreDialogo(`<h2>${esc(doc.titulo)}</h2><p class="dica" style="margin-top:-6px">${c ? esc(nomeBonito(c.nome)) : 'Sem colaborador: só a parte da empresa preenchida'}</p><div id="doc-area" style="height:65vh;display:flex;align-items:center;justify-content:center">Gerando o documento…</div>
+    <div class="rodape-form"><button class="btn" data-fechar>Fechar</button><a class="btn principal" id="doc-baixa" style="pointer-events:none;opacity:.5">⬇ Baixar PDF</a></div>`, () => {});
+  $('#dlg').style.width = 'min(980px,96vw)'; const fecha = () => { $('#dlg').style.width = ''; $('#dlg').removeEventListener('close', fecha); }; $('#dlg').addEventListener('close', fecha);
   try {
-    const PDFLib = await carregaPdfLib();
-    const bytes = await (await fetch('modelos/termo-regimento-colaborador.pdf?v=1')).arrayBuffer();
-    const doc = await PDFLib.PDFDocument.load(bytes), form = doc.getForm();
-    const ger = S.colab.find(x => x.ativo && x.funcao === 'Gestão') || {};
-    const fCPF = v => { const d = String(v || '').replace(/\D/g, ''); return d.length === 11 ? d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : (v || ''); };
-    const hj = new Date(), set = (k, v) => { try { const f = form.getTextField(k); f.setText(v || ''); } catch (_) {} };
-    set('Texto1', nomeBonito(c.nome)); set('Texto2', c.rg); set('Texto3', fCPF(c.cpf));
-    set('Texto4', 'São José dos Campos'); set('Texto5', String(hj.getDate())); set('Texto6', MESES[hj.getMonth()]); set('Texto7', String(hj.getFullYear()));
-    set('Nome', nomeBonito(ger.nome || '')); set('CPF', fCPF(ger.cpf)); set('Função', 'Gestora da unidade');
-    ['Nome', 'CPF', 'Função'].forEach(k => { try { form.getTextField(k).setFontSize(9); } catch (_) {} });
-    const out = await doc.save(), url = URL.createObjectURL(new Blob([out], { type: 'application/pdf' }));
-    if (w) w.location = url; else { const a = document.createElement('a'); a.href = url; a.download = 'Termo Regimento Interno - ' + nomeBonito(c.nome) + '.pdf'; a.click(); }
-    if (!c.rg || !c.cpf) aviso('Termo gerado. Falta ' + [!c.rg ? 'RG' : '', !c.cpf ? 'CPF' : ''].filter(Boolean).join(' e ') + ' no cadastro: dá para completar no próprio PDF antes de imprimir.', true);
-  } catch (e) { if (w) w.close(); aviso('Não foi possível gerar o termo: ' + e.message, true); }
+    const url = await geraDocFranquia(doc, c);
+    $('#doc-area').innerHTML = `<iframe src="${url}" style="width:100%;height:100%;border:1px solid var(--line);border-radius:8px"></iframe>`;
+    const a = $('#doc-baixa'); a.href = url; a.download = doc.titulo.split('–')[0].trim() + (c ? ' - ' + nomeBonito(c.nome) : '') + '.pdf'; a.style.pointerEvents = ''; a.style.opacity = '';
+    if (c && doc.pessoa && (!c.rg || !c.cpf)) aviso('Falta ' + [!c.rg ? 'RG' : '', !c.cpf ? 'CPF' : ''].filter(Boolean).join(' e ') + ' no cadastro de ' + nome1(c) + '. Dá para digitar direto no PDF antes de imprimir.', true);
+  } catch (e) { $('#doc-area').textContent = 'Não foi possível gerar o documento: ' + e.message; }
+}
+function vDocsFranquia() {
+  const L = S.colab.filter(c => c.ativo && !ehPrest(c)).sort((a, b) => a.nome.localeCompare(b.nome));
+  tela(`<div class="cabeca"><div><h1>Documentos da franquia</h1><p>Documentos admissionais que a franquia exige. A parte da empresa já sai preenchida; escolha o colaborador se quiser os dados dele também.</p></div></div>
+  <div class="grade g2">${DOCS_FRANQUIA.map(d => `<div class="cartao"><h3>📄 ${esc(d.titulo)}</h3><p class="dica" style="margin-top:-6px">${esc(d.desc)}</p>
+    <div class="form" style="margin-top:8px">${campo('Colaborador (opcional)', 'p_' + d.id, '', { cls: 'c4', opcoes: [['', '— em branco —'], ...L.map(c => [c.id, nomeBonito(c.nome)])] })}
+    <div class="c2"><label>&nbsp;</label><button class="btn principal" data-doc="${d.id}">Abrir preenchido</button></div></div></div>`).join('')}</div>
+  <p class="dica">Os modelos são os da franquia (Yungas). Quando a franquia mudar a versão de algum documento, é só pedir para trocar o modelo aqui.</p>`);
+  $$('[data-doc]').forEach(b => b.onclick = () => abreDocFranquia(b.dataset.doc, $('#f_p_' + b.dataset.doc)?.value || ''));
 }
