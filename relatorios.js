@@ -41,7 +41,7 @@ function docRH(ymT) {
     for (const [d, k] of s.dF) { const x = E.info(c, ymT, d); oc.push([d, c.nome, NOMES_AP[k], (k === 'AT' || k === 'AB') ? (x.h != null ? fH(x.h) : 'a informar') : '—', [x.mot || '', x.nd ? 'não descontar' : '', x.dec ? 'aguardando decisão da doutora' : ''].filter(Boolean).join(' · ')]); }
     const dm = d => String(d).padStart(2, '0') + '/' + ymT.slice(5);
     const dl = a => a.length ? a.length + (a.length > 1 ? ' faltas (dias ' : ' falta (dia ') + a.map(dm).join(', ') + ')' : '—';
-    const aa = (k, d) => { const x = E.info(c, ymT, d); return `dia ${dm(d)}: ${k === 'AB' ? 'saiu antes do fim do plantão' : 'atraso ou saída antecipada'}${x.h == null ? ' · ⚠ horas a informar' : x.nd ? ' · não desconta' : ' · ' + fH(x.h) + 'h a descontar'}`; };
+    const aa = (k, d) => { const x = E.info(c, ymT, d); return `dia ${dm(d)}: ${k === 'AB' ? 'saiu antes do fim do plantão' : 'atraso ou saída antecipada'}${x.h == null ? ' · ⚠ horas a informar' : x.nd ? ' · com atestado, não desconta' : ' · ' + fH(x.h) + 'h a descontar'}`; };
     if (!s.E && !s.hX && !fi.length && !ab.length && !at.length && !s.FE && !s.AF) continue;
     h += `<tr><td><b>${esc(nomeBonito(c.nome))}</b></td><td>${esc(c.funcao || '')}</td><td class="c">${s.E || '—'}</td><td class="c">${s.hE ? fH(s.hE) : '—'}</td><td class="c">${dl(fi)}</td>
       <td class="c">${ab.length || at.length ? [...ab.map(d => aa('AB', d)), ...at.map(d => aa('AT', d))].join('<br>') : '—'}</td>
