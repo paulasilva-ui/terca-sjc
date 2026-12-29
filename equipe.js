@@ -732,8 +732,20 @@ const DOCS_FRANQUIA = [
   { id: 'uniforme-colab', titulo: 'Comprovante de recebimento de uniforme', desc: 'Unidade e data já preenchidas; com o colaborador escolhido, sai também o nome. Tamanhos e quantidades são marcados à mão.', arquivo: 'modelos/recibo-uniforme.pdf',
     // este modelo não tem campos: o texto é escrito por cima das linhas
     empresa: (set, txt) => { const hj = hojeDoc(); txt(UNID, 412, 742); txt(UNID, 143, 445); txt(hj.d, 308, 445); txt(hj.m, 356, 445); txt(hj.a, 492, 445); },
-    pessoa: (set, c, txt) => { txt(nomeBonito(c.nome), 84, 757); } }
+    pessoa: (set, c, txt) => { txt(nomeBonito(c.nome), 84, 757); } },
+  { id: 'imagem-monitoramento', titulo: 'Termo de autorização de uso de imagem e dados pessoais', desc: 'Autorização para as câmeras do monitoramento. Dados da unidade franqueada e da representante já preenchidos; com o colaborador, sai também nome, RG, CPF e endereço.', arquivo: 'modelos/autorizacao-uso-imagem-colaborador.pdf',
+    empresa: set => { const g = gestora(), hj = hojeDoc(); set('Nome Empresarial', 'Galibert Aquino Instituição para Idosos LTDA'); set('CNPJ', '45.875.136/0001-83'); set('Endereço_2', 'Avenida Barão do Rio Branco, 264 – Jardim Esplanada – CEP 12242-800'); set('CidadeUF_2', 'São José dos Campos/SP');
+      set('Representante', nomeBonito(g.nome || '') + ' – Gestora da unidade'); set('RG_2', g.rg); set('CPF_2', fCPF(g.cpf)); set('undefined', UNID); set('de', hj.d); set('de_2', hj.m); set('undefined_2', hj.a); },
+    pessoa: (set, c) => { set('Nome', nomeBonito(c.nome)); set('RG', c.rg); set('CPF', fCPF(c.cpf)); const e = partesEnd(c.endereco); set('Endereço', e.end); set('CidadeUF', e.cid); },
+    fonte: { 'Endereço': 9, 'Endereço_2': 9 } },
+  { id: 'imagem-marketing', titulo: 'Cessão de uso de imagem e dados pessoais para fins de marketing', desc: 'Para uso de fotos e vídeos do colaborador na divulgação da casa. Dados da empresa (cessionário) e data já preenchidos; com o colaborador, sai também nome, RG e CPF. Testemunhas assinam à mão.', arquivo: 'modelos/cessao-imagem-marketing-colaborador.pdf',
+    empresa: set => { const hj = hojeDoc(); set('inscrito no CNPJ sob o', 'Galibert Aquino Instituição para Idosos LTDA (Terça da Serra SJC)'); set('com sede na', '45.875.136/0001-83'); set('undefined', 'Avenida Barão do Rio Branco, 264 –'); set('doravante denominado CESSIONÁRIO', 'Jardim Esplanada – São José dos Campos/SP');
+      set('undefined_2', UNID); set('undefined_3', hj.d); set('de', hj.m); set('de_2', hj.a); },
+    pessoa: (set, c) => { set('portadora do', nomeBonito(c.nome)); set('inscrito no CPF sob o n', c.rg); set('colaborador do Terça da Serra Residencial Sênior doravante', fCPF(c.cpf)); },
+    fonte: { 'inscrito no CNPJ sob o': 9, 'com sede na': 9, undefined: 8, 'doravante denominado CESSIONÁRIO': 8, 'portadora do': 10, 'inscrito no CPF sob o n': 10, 'colaborador do Terça da Serra Residencial Sênior doravante': 10 } }
 ];
+// separa "Rua X, 10 – Bairro – Cidade/UF – CEP" em endereço e cidade/UF
+const partesEnd = t => { const p = String(t || '').split(/\s+[–-]\s+/), i = p.findIndex(x => /\/[A-Z]{2}$/.test(x.trim())); if (i < 0) return { end: t || '', cid: '' }; const cid = p.splice(i, 1)[0]; return { end: p.join(' – '), cid }; };
 async function geraDocFranquia(doc, c) {
   const L = await carregaPdfLibDocs();
   const bytes = await (await fetch(doc.arquivo + '?v=1')).arrayBuffer();
