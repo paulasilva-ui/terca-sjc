@@ -701,7 +701,7 @@ function ligaPagPessoa(c) {
 // ---------- termo de recebimento do Regimento Interno (modelo da franquia, já preenchido) ----------
 // O modelo (PDF com campos) fica em modelos/termo-regimento-colaborador.pdf. A parte da empresa sai com os dados da gestora cadastrada.
 let _pdfLib = null;
-async function carregaPdfLib() {
+async function carregaPdfLibDocs() {
   if (_pdfLib) return _pdfLib;
   try { _pdfLib = await import('https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/+esm'); } catch (_) { throw new Error('Não consegui carregar o gerador de PDF. Confira a internet.'); }
   return _pdfLib;
@@ -716,7 +716,7 @@ const DOCS_FRANQUIA = [
     fonte: { Nome: 9, CPF: 9, 'Função': 9 } }
 ];
 async function geraDocFranquia(doc, c) {
-  const L = await carregaPdfLib();
+  const L = await carregaPdfLibDocs();
   const bytes = await (await fetch(doc.arquivo + '?v=1')).arrayBuffer();
   const pdf = await L.PDFDocument.load(bytes), form = pdf.getForm();
   const set = (k, v) => { try { const f = form.getTextField(k); f.setText(v || ''); if (doc.fonte && doc.fonte[k]) f.setFontSize(doc.fonte[k]); } catch (_) {} };
