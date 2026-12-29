@@ -137,7 +137,7 @@ function vEscalaCal(ym, setores) {
   const bol = (c, d, k) => { const a = E.aps(c, ym, d).find(x => x.tipo === k); const t = (SIG[k]?.[0] || k) + (a?.horas != null ? ' · ' + fH(a.horas) + 'h' : '') + (a?.motivo ? ' · ' + a.motivo : ''); return ` <span class="bol" style="background:${DCOR[k] || '#888'}" title="${esc(t)}">${k}</span>`; };
   function dia(d) {
     let h = '', pes = 0;
-    const trab = L.filter(c => Regras.trabalha(K(c, d))), aus = L.filter(c => { const k = K(c, d); return ['FJ', 'FI', 'AB'].includes(k) || (k === 'X' && E.previsto(c, ym, d)); }); // férias e afastamentos ficam no quadro "Fora da escala", não dentro do dia
+    const trab = L.filter(c => Regras.trabalha(K(c, d))), aus = L.filter(c => { const k = K(c, d); return ['FJ', 'FI', 'AB'].includes(k) || (k === 'X' && E.previsto(c, ym, d) && !(E.feriado(ym, d) && c.padrao !== '10')); }); // folga em feriado (quem não é 12x36) aparece junto das folgas do dia · férias e afastamentos ficam no quadro "Fora da escala", não dentro do dia
     const folga = L.filter(c => { const k = K(c, d); return (k === '' || k === 'X') && !aus.includes(c) && (c.padrao || E.row(c, ym, d)) && c.padrao !== '10' && !c.cobre_setor; }); // 12x36: o dia sem plantão não é folga, não aparece
     pes = trab.length;
     const linhaTrab = c => { const k = K(c, d), r = E.row(c, ym, d), lug = r?.no_lugar_de && C(r.no_lugar_de);
