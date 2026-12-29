@@ -731,7 +731,7 @@ const DOCS_FRANQUIA = [
     fonte: { EMPRESA: 9, COLABORADOR: 10, 'DATA DE ADMISSÃO': 10, 'FUNÇÃO': 10, 'Local  data': 10, undefined: 10, de: 10, undefined_2: 10 } },
   { id: 'uniforme-colab', titulo: 'Comprovante de recebimento de uniforme', desc: 'Unidade e data já preenchidas; com o colaborador escolhido, sai também o nome. Tamanhos e quantidades são marcados à mão.', arquivo: 'modelos/recibo-uniforme.pdf',
     // este modelo não tem campos: o texto é escrito por cima das linhas
-    empresa: (set, txt) => { const hj = hojeDoc(); txt(UNID, 62, 727); txt(UNID, 143, 445); txt(hj.d, 308, 445); txt(hj.m, 356, 445); txt(hj.a, 492, 445); },
+    empresa: (set, txt) => { const hj = hojeDoc(); txt(UNID, 412, 742); txt(UNID, 143, 445); txt(hj.d, 308, 445); txt(hj.m, 356, 445); txt(hj.a, 492, 445); },
     pessoa: (set, c, txt) => { txt(nomeBonito(c.nome), 84, 757); } }
 ];
 async function geraDocFranquia(doc, c) {
