@@ -700,9 +700,11 @@ function ligaPagPessoa(c) {
 
 // ---------- termo de recebimento do Regimento Interno (modelo da franquia, já preenchido) ----------
 // O modelo (PDF com campos) fica em modelos/termo-regimento-colaborador.pdf. A parte da empresa sai com os dados da gestora cadastrada.
-function carregaPdfLib() {
-  if (window.PDFLib) return Promise.resolve(window.PDFLib);
-  return new Promise((ok, erro) => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js'; sc.onload = () => ok(window.PDFLib); sc.onerror = () => erro(new Error('Não consegui carregar o gerador de PDF. Confira a internet.')); document.head.appendChild(sc); });
+let _pdfLib = null;
+async function carregaPdfLib() {
+  if (_pdfLib) return _pdfLib;
+  try { _pdfLib = await import('https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/+esm'); } catch (_) { throw new Error('Não consegui carregar o gerador de PDF. Confira a internet.'); }
+  return _pdfLib;
 }
 async function termoRegimento(c) {
   const w = window.open('', '_blank'); if (w) w.document.write('<p style="font:16px sans-serif;padding:20px">Gerando o termo…</p>');
@@ -711,10 +713,11 @@ async function termoRegimento(c) {
     const bytes = await (await fetch('modelos/termo-regimento-colaborador.pdf?v=1')).arrayBuffer();
     const doc = await PDFLib.PDFDocument.load(bytes), form = doc.getForm();
     const ger = S.colab.find(x => x.ativo && x.funcao === 'Gestão') || {};
+    const fCPF = v => { const d = String(v || '').replace(/\D/g, ''); return d.length === 11 ? d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : (v || ''); };
     const hj = new Date(), set = (k, v) => { try { const f = form.getTextField(k); f.setText(v || ''); } catch (_) {} };
-    set('Texto1', nomeBonito(c.nome)); set('Texto2', c.rg); set('Texto3', c.cpf);
+    set('Texto1', nomeBonito(c.nome)); set('Texto2', c.rg); set('Texto3', fCPF(c.cpf));
     set('Texto4', 'São José dos Campos'); set('Texto5', String(hj.getDate())); set('Texto6', MESES[hj.getMonth()]); set('Texto7', String(hj.getFullYear()));
-    set('Nome', nomeBonito(ger.nome || '')); set('CPF', ger.cpf); set('Função', 'Gestora da unidade');
+    set('Nome', nomeBonito(ger.nome || '')); set('CPF', fCPF(ger.cpf)); set('Função', 'Gestora da unidade');
     ['Nome', 'CPF', 'Função'].forEach(k => { try { form.getTextField(k).setFontSize(9); } catch (_) {} });
     const out = await doc.save(), url = URL.createObjectURL(new Blob([out], { type: 'application/pdf' }));
     if (w) w.location = url; else { const a = document.createElement('a'); a.href = url; a.download = 'Termo Regimento Interno - ' + nomeBonito(c.nome) + '.pdf'; a.click(); }
