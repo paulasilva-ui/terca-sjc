@@ -39,11 +39,13 @@ function docRH(ymT) {
     for (const [d, hx, m, lug] of s.xE) { const lg = lug && C(lug), f = E.feriado(ymT, d); det.push([d, c.nome, hx, [m || 'Plantão / dia extra', lg && !(m || '').toLowerCase().includes(nome1(lg).toLowerCase()) ? 'no lugar de ' + nome1(lg) : '', f && f.tipo !== 'PF' ? `🎌 feriado (${f.nome})` : ''].filter(Boolean).join(' · ')]); }
     for (const [d, hx, m] of s.dX) det.push([d, c.nome, hx, 'Ajuste de horas extras' + (m ? ' · ' + m : '')]);
     for (const [d, k] of s.dF) { const x = E.info(c, ymT, d); oc.push([d, c.nome, NOMES_AP[k], (k === 'AT' || k === 'AB') ? (x.h != null ? fH(x.h) : 'a informar') : '—', [x.mot || '', x.nd ? 'não descontar' : '', x.dec ? 'aguardando decisão da doutora' : ''].filter(Boolean).join(' · ')]); }
-    const dl = a => a.length ? a.length + ' (dia' + (a.length > 1 ? 's ' : ' ') + a.join(', ') + ')' : '—';
+    const dm = d => String(d).padStart(2, '0') + '/' + ymT.slice(5);
+    const dl = a => a.length ? a.length + (a.length > 1 ? ' faltas (dias ' : ' falta (dia ') + a.map(dm).join(', ') + ')' : '—';
+    const aa = (k, d) => { const x = E.info(c, ymT, d); return `dia ${dm(d)}: ${k === 'AB' ? 'saiu antes do fim do plantão' : 'atraso ou saída antecipada'}${x.h == null ? ' · ⚠ horas a informar' : x.nd ? ' · não desconta' : ' · ' + fH(x.h) + 'h a descontar'}`; };
     if (!s.E && !s.hX && !fi.length && !ab.length && !at.length && !s.FE && !s.AF) continue;
     h += `<tr><td><b>${esc(nomeBonito(c.nome))}</b></td><td>${esc(c.funcao || '')}</td><td class="c">${s.E || '—'}</td><td class="c">${s.hE ? fH(s.hE) : '—'}</td><td class="c">${dl(fi)}</td>
-      <td class="c">${ab.length || at.length ? [ab.length ? 'abandono: ' + ab.join(', ') : '', at.length ? 'atraso/saída: ' + at.join(', ') : ''].filter(Boolean).join(' · ') + (s.hAT ? ' (' + fH(s.hAT) + 'h)' : '') + (s.semH ? ' ⚠ horas a informar' : '') : '—'}</td>
-      <td class="c">${[s.FE ? 'férias: ' + s.FE + ' dias' : '', s.AF ? 'afastamento: ' + s.AF + ' dias' : ''].filter(Boolean).join(' · ') || '—'}</td></tr>`;
+      <td class="c">${ab.length || at.length ? [...ab.map(d => aa('AB', d)), ...at.map(d => aa('AT', d))].join('<br>') : '—'}</td>
+      <td class="c">${[s.FE ? 'férias: ' + s.FE + ' dia' + (s.FE > 1 ? 's' : '') + ' no mês' : '', s.AF ? 'afastamento: ' + s.AF + ' dia' + (s.AF > 1 ? 's' : '') + ' no mês' : ''].filter(Boolean).join('<br>') || '—'}</td></tr>`;
   }
   h += `<tr class="t"><td colspan="2">Total</td><td class="c">${tE}</td><td class="c">${fH(tH)}</td><td colspan="3" class="c">${tF} ocorrência(s) — detalhes abaixo</td></tr></table>`;
   if (det.length) { det.sort((a, b) => a[0] - b[0] || a[1].localeCompare(b[1])); h += `<h2>Detalhe das horas extras</h2><table><tr><th>Data</th><th>Funcionário</th><th class="n">Horas</th><th>Motivo</th></tr>${det.map(([d, nm, hr, m]) => `<tr><td>${dmy(ymT, d)}</td><td>${esc(nomeBonito(nm))}</td><td class="n">${fH(hr)}</td><td>${esc(m) || '—'}</td></tr>`).join('')}</table>`; }
