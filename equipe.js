@@ -459,7 +459,7 @@ function vColaborador(id) {
   tela(`<p style="margin:0 0 10px"><a href="#/equipe">← Equipe</a></p>
   <div class="ficha-topo"><span class="av grande">${esc(iniciais(c.nome))}</span><div class="info"><h1>${esc(nomeBonito(c.nome))}</h1>
     <div class="linha"><span class="selo s-cinza">${esc(c.tipo)}</span>${c.ativo ? '' : '<span class="selo s-atr">Desligado</span>'}<span>${esc(c.funcao || '')}</span>${c.setor_id ? `<span>· ${esc(c.setor_id)}</span>` : ''}${c.admissao ? `<span>· desde ${fData(c.admissao)}</span>` : ''}</div></div>
-    <div class="acoes"><button class="btn principal" id="c-edita">Editar cadastro</button></div></div>
+    <div class="acoes"><button class="btn" id="c-termo">📄 Termo do Regimento Interno</button><button class="btn principal" id="c-edita">Editar cadastro</button></div></div>
   <div class="grade g2">
     <div class="cartao"><h3>Próximos 21 dias</h3><div class="mini-esc">${prox.map(p => `<span class="${SIG[p.k]?.[1] || ''}" title="${SIG[p.k]?.[0] || 'não trabalha'}"><small>${DSEM[p.w].slice(0, 3)}</small>${p.d}<b>${p.k === 'Pp' ? 'P' : (p.k || '·')}</b></span>`).join('')}</div>
       <p class="dica">${esc(padraoTxt(c.padrao))}${E.turnoMes(c, ym) ? ' · turno ' + esc(E.turnoMes(c, ym)) : ''} · <a href="#/escala/${ym}/${encodeURIComponent(c.setor_id || c.cobre_setor || '')}">abrir escala</a></p></div>
@@ -469,6 +469,7 @@ function vColaborador(id) {
     ${cartaoPagPessoa(c)}
   </div>`);
   $('#c-edita').onclick = () => dlgColab(c);
+  $('#c-termo').onclick = () => termoRegimento(c);
   ligaPagPessoa(c);
 }
 function dlgColab(c) {
@@ -695,4 +696,28 @@ function cartaoPagPessoa(c) {
 function ligaPagPessoa(c) {
   const b = $('#c-pag'); if (b) b.onclick = () => dlgPagEq(null, { pessoa: c.id, categoria: c.ativo ? 'Folha – 13º' : 'Rescisões' });
   $$('li[data-pg]').forEach(li => li.onclick = () => dlgPagEq(S.contas.find(z => z.id === li.dataset.pg)));
+}
+
+// ---------- termo de recebimento do Regimento Interno (modelo da franquia, já preenchido) ----------
+// O modelo (PDF com campos) fica em modelos/termo-regimento-colaborador.pdf. A parte da empresa sai com os dados da gestora cadastrada.
+function carregaPdfLib() {
+  if (window.PDFLib) return Promise.resolve(window.PDFLib);
+  return new Promise((ok, erro) => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js'; sc.onload = () => ok(window.PDFLib); sc.onerror = () => erro(new Error('Não consegui carregar o gerador de PDF. Confira a internet.')); document.head.appendChild(sc); });
+}
+async function termoRegimento(c) {
+  const w = window.open('', '_blank'); if (w) w.document.write('<p style="font:16px sans-serif;padding:20px">Gerando o termo…</p>');
+  try {
+    const PDFLib = await carregaPdfLib();
+    const bytes = await (await fetch('modelos/termo-regimento-colaborador.pdf?v=1')).arrayBuffer();
+    const doc = await PDFLib.PDFDocument.load(bytes), form = doc.getForm();
+    const ger = S.colab.find(x => x.ativo && x.funcao === 'Gestão') || {};
+    const hj = new Date(), set = (k, v) => { try { const f = form.getTextField(k); f.setText(v || ''); } catch (_) {} };
+    set('Texto1', nomeBonito(c.nome)); set('Texto2', c.rg); set('Texto3', c.cpf);
+    set('Texto4', 'São José dos Campos'); set('Texto5', String(hj.getDate())); set('Texto6', MESES[hj.getMonth()]); set('Texto7', String(hj.getFullYear()));
+    set('Nome', nomeBonito(ger.nome || '')); set('CPF', ger.cpf); set('Função', 'Gestora da unidade');
+    ['Nome', 'CPF', 'Função'].forEach(k => { try { form.getTextField(k).setFontSize(9); } catch (_) {} });
+    const out = await doc.save(), url = URL.createObjectURL(new Blob([out], { type: 'application/pdf' }));
+    if (w) w.location = url; else { const a = document.createElement('a'); a.href = url; a.download = 'Termo Regimento Interno - ' + nomeBonito(c.nome) + '.pdf'; a.click(); }
+    if (!c.rg || !c.cpf) aviso('Termo gerado. Falta ' + [!c.rg ? 'RG' : '', !c.cpf ? 'CPF' : ''].filter(Boolean).join(' e ') + ' no cadastro: dá para completar no próprio PDF antes de imprimir.', true);
+  } catch (e) { if (w) w.close(); aviso('Não foi possível gerar o termo: ' + e.message, true); }
 }
