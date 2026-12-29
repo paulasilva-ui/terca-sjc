@@ -708,19 +708,40 @@ async function carregaPdfLibDocs() {
 }
 // Documentos da franquia: cada modelo é um PDF com campos, guardado em modelos/. "empresa" preenche a parte da casa; "pessoa" preenche os dados do colaborador (opcional).
 const fCPF = v => { const d = String(v || '').replace(/\D/g, ''); return d.length === 11 ? d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : (v || ''); };
+const UNID = 'São José dos Campos';
+const hojeDoc = () => { const h = new Date(); return { d: String(h.getDate()), m: MESES[h.getMonth()], a: String(h.getFullYear()) }; };
 const gestora = () => S.colab.find(x => x.ativo && x.funcao === 'Gestão') || {};
 const DOCS_FRANQUIA = [
   { id: 'regimento-colab', titulo: 'Termo de recebimento do Regimento Interno – Colaborador', desc: 'Versão 2025/2026. O colaborador assina que recebeu o Regimento Interno; a casa assina que entregou.', arquivo: 'modelos/termo-regimento-colaborador.pdf',
     empresa: set => { const g = gestora(); set('Nome', nomeBonito(g.nome || '')); set('CPF', fCPF(g.cpf)); set('Função', 'Gestora da unidade'); set('Texto4', 'São José dos Campos'); const hj = new Date(); set('Texto5', String(hj.getDate())); set('Texto6', MESES[hj.getMonth()]); set('Texto7', String(hj.getFullYear())); },
     pessoa: (set, c) => { set('Texto1', nomeBonito(c.nome)); set('Texto2', c.rg); set('Texto3', fCPF(c.cpf)); },
-    fonte: { Nome: 9, CPF: 9, 'Função': 9 } }
+    fonte: { Nome: 9, CPF: 9, 'Função': 9 } },
+  { id: 'integracao-colab', titulo: 'Integração de colaboradores CLT – Termo de ciência', desc: 'Versão 2025/2026. Material da integração (11 páginas) com o termo de ciência na página 2, que o colaborador assina.', arquivo: 'modelos/integracao-colaboradores-clt.pdf',
+    empresa: set => { const g = gestora(), hj = hojeDoc(); set('UNIDADE', UNID); set('Texto4', UNID); set('Texto5', UNID); set('Texto6', hj.d); set('Texto7', hj.m); set('Texto8', hj.a); set('Texto9', nomeBonito(g.nome || '')); set('Texto12', fCPF(g.cpf)); set('Texto13', 'Gestora da unidade'); },
+    pessoa: (set, c) => { set('Texto1', nomeBonito(c.nome)); set('Texto2', c.rg); set('Texto3', fCPF(c.cpf)); },
+    fonte: { Texto9: 9, Texto12: 9, Texto13: 9 } },
+  { id: 'sigilo-colab', titulo: 'Termo de compromisso, sigilo e confidencialidade', desc: 'Dados da empresa (razão social, endereço e CNPJ) já preenchidos; o colaborador e a casa assinam na página 3.', arquivo: 'modelos/termo-sigilo-colaborador.pdf',
+    empresa: set => { const g = gestora(), hj = hojeDoc(); set('Terça da Serra Unidade', UNID); set('Razão social 1', 'Galibert Aquino Instituição para Idosos LTDA'); set('Com sede no endereço', 'Avenida Barão do Rio Branco, 264 – Jardim Esplanada'); set('Razão social 2', 'São José dos Campos/SP – CEP 12242-800'); set('CNPJ', '45.875.136/0001-83');
+      set('undefined_3', UNID); set('undefined_4', hj.d); set('de', hj.m); set('de_2', hj.a); set('Nome_2', nomeBonito(g.nome || '')); set('Função', 'Gestora da unidade'); },
+    pessoa: (set, c) => { set('Nome', nomeBonito(c.nome)); set('RG', c.rg); set('CPF', fCPF(c.cpf)); const [a, m, d] = String(c.admissao || '').split('-'); if (a) { set('Data de Admissão', d); set('undefined', m); set('undefined_2', a); } },
+    fonte: { 'Terça da Serra Unidade': 9, 'Razão social 1': 9, 'Razão social 2': 9, 'Com sede no endereço': 9, CNPJ: 9, Nome: 9, RG: 9, CPF: 9, 'Data de Admissão': 9, undefined: 9, undefined_2: 9, undefined_3: 9, undefined_4: 9, de: 9, de_2: 9, Nome_2: 9, 'Função': 9 } },
+  { id: 'epi-colab', titulo: 'Ficha de controle de recebimento de EPIs', desc: 'Empresa e data já preenchidas; com o colaborador escolhido, sai também nome, admissão e função. Os EPIs entregues são anotados à mão na tabela.', arquivo: 'modelos/ficha-controle-epis.pdf',
+    empresa: set => { const hj = hojeDoc(); set('EMPRESA', 'Terça da Serra SJC – Galibert Aquino Instituição para Idosos LTDA – CNPJ 45.875.136/0001-83'); set('Local  data', UNID); set('undefined', hj.d); set('de', hj.m); set('undefined_2', hj.a); },
+    pessoa: (set, c) => { set('COLABORADOR', nomeBonito(c.nome)); set('DATA DE ADMISSÃO', c.admissao ? fData(c.admissao) : ''); set('FUNÇÃO', c.funcao || ''); },
+    fonte: { EMPRESA: 9, COLABORADOR: 10, 'DATA DE ADMISSÃO': 10, 'FUNÇÃO': 10, 'Local  data': 10, undefined: 10, de: 10, undefined_2: 10 } },
+  { id: 'uniforme-colab', titulo: 'Comprovante de recebimento de uniforme', desc: 'Unidade e data já preenchidas; com o colaborador escolhido, sai também o nome. Tamanhos e quantidades são marcados à mão.', arquivo: 'modelos/recibo-uniforme.pdf',
+    // este modelo não tem campos: o texto é escrito por cima das linhas
+    empresa: (set, txt) => { const hj = hojeDoc(); txt(UNID, 62, 727); txt(UNID, 143, 445); txt(hj.d, 308, 445); txt(hj.m, 356, 445); txt(hj.a, 492, 445); },
+    pessoa: (set, c, txt) => { txt(nomeBonito(c.nome), 84, 757); } }
 ];
 async function geraDocFranquia(doc, c) {
   const L = await carregaPdfLibDocs();
   const bytes = await (await fetch(doc.arquivo + '?v=1')).arrayBuffer();
   const pdf = await L.PDFDocument.load(bytes), form = pdf.getForm();
   const set = (k, v) => { try { const f = form.getTextField(k); f.setText(v || ''); if (doc.fonte && doc.fonte[k]) f.setFontSize(doc.fonte[k]); } catch (_) {} };
-  doc.empresa(set); if (c && doc.pessoa) doc.pessoa(set, c);
+  const fonte = await pdf.embedFont(L.StandardFonts.Helvetica), pg = pdf.getPages()[0];
+  const txt = (v, x, y, t = 10) => { if (v) pg.drawText(String(v), { x, y, size: t, font: fonte, color: L.rgb(0.1, 0.1, 0.35) }); };
+  doc.empresa(set, txt); if (c && doc.pessoa) doc.pessoa(set, c, txt);
   return URL.createObjectURL(new Blob([await pdf.save()], { type: 'application/pdf' }));
 }
 async function abreDocFranquia(id, cid) {
@@ -732,7 +753,7 @@ async function abreDocFranquia(id, cid) {
     const url = await geraDocFranquia(doc, c);
     $('#doc-area').innerHTML = `<iframe src="${url}" style="width:100%;height:100%;border:1px solid var(--line);border-radius:8px"></iframe>`;
     const a = $('#doc-baixa'); a.href = url; a.download = doc.titulo.split('–')[0].trim() + (c ? ' - ' + nomeBonito(c.nome) : '') + '.pdf'; a.style.pointerEvents = ''; a.style.opacity = '';
-    if (c && doc.pessoa && (!c.rg || !c.cpf)) aviso('Falta ' + [!c.rg ? 'RG' : '', !c.cpf ? 'CPF' : ''].filter(Boolean).join(' e ') + ' no cadastro de ' + nome1(c) + '. Dá para digitar direto no PDF antes de imprimir.', true);
+    if (c && doc.pessoa && doc.pedeDoc !== false && !/uniforme|epi/.test(doc.id) && (!c.rg || !c.cpf)) aviso('Falta ' + [!c.rg ? 'RG' : '', !c.cpf ? 'CPF' : ''].filter(Boolean).join(' e ') + ' no cadastro de ' + nome1(c) + '. Dá para digitar direto no PDF antes de imprimir.', true);
   } catch (e) { $('#doc-area').textContent = 'Não foi possível gerar o documento: ' + e.message; }
 }
 function vDocsFranquia() {
