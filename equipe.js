@@ -137,7 +137,7 @@ function vEscalaCal(ym, setores) {
   const bol = (c, d, k) => { const a = E.aps(c, ym, d).find(x => x.tipo === k); const t = (SIG[k]?.[0] || k) + (a?.horas != null ? ' · ' + fH(a.horas) + 'h' : '') + (a?.motivo ? ' · ' + a.motivo : ''); return ` <span class="bol" style="background:${DCOR[k] || '#888'}" title="${esc(t)}">${k}</span>`; };
   function dia(d) {
     let h = '', pes = 0;
-    const trab = L.filter(c => Regras.trabalha(K(c, d))), aus = L.filter(c => { const k = K(c, d); return ['FJ', 'FI', 'AB'].includes(k) || (k === 'X' && E.previsto(c, ym, d) && !(E.feriado(ym, d) && c.padrao !== '10')); }); // folga em feriado (quem não é 12x36) aparece junto das folgas do dia · férias e afastamentos ficam no quadro "Fora da escala", não dentro do dia
+    const trab = L.filter(c => Regras.trabalha(K(c, d))), aus = L.filter(c => { const k = K(c, d); return ['FJ', 'FI', 'AB'].includes(k) || (k === 'X' && E.previsto(c, ym, d)); }); // férias e afastamentos ficam no quadro "Fora da escala", não dentro do dia
     const folga = L.filter(c => { const k = K(c, d); return (k === '' || k === 'X') && !aus.includes(c) && (c.padrao || E.row(c, ym, d)) && c.padrao !== '10' && !c.cobre_setor; }); // 12x36: o dia sem plantão não é folga, não aparece
     pes = trab.length;
     const linhaTrab = c => { const k = K(c, d), r = E.row(c, ym, d), lug = r?.no_lugar_de && C(r.no_lugar_de);
@@ -709,11 +709,12 @@ async function carregaPdfLibDocs() {
 // Documentos da franquia: cada modelo é um PDF com campos, guardado em modelos/. "empresa" preenche a parte da casa; "pessoa" preenche os dados do colaborador (opcional).
 const fCPF = v => { const d = String(v || '').replace(/\D/g, ''); return d.length === 11 ? d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : (v || ''); };
 const UNID = 'São José dos Campos';
-const hojeDoc = () => { const h = new Date(); return { d: String(h.getDate()), m: MESES[h.getMonth()], a: String(h.getFullYear()) }; };
+// a data fica em branco (preenchida à mão na assinatura); só a cidade sai preenchida
+const hojeDoc = () => ({ d: '', m: '', a: '' });
 const gestora = () => S.colab.find(x => x.ativo && x.funcao === 'Gestão') || {};
 const DOCS_FRANQUIA = [
   { id: 'regimento-colab', titulo: 'Termo de recebimento do Regimento Interno – Colaborador', desc: 'Versão 2025/2026. O colaborador assina que recebeu o Regimento Interno; a casa assina que entregou.', arquivo: 'modelos/termo-regimento-colaborador.pdf',
-    empresa: set => { const g = gestora(); set('Nome', nomeBonito(g.nome || '')); set('CPF', fCPF(g.cpf)); set('Função', 'Gestora da unidade'); set('Texto4', 'São José dos Campos'); const hj = new Date(); set('Texto5', String(hj.getDate())); set('Texto6', MESES[hj.getMonth()]); set('Texto7', String(hj.getFullYear())); },
+    empresa: set => { const g = gestora(); set('Nome', nomeBonito(g.nome || '')); set('CPF', fCPF(g.cpf)); set('Função', 'Gestora da unidade'); set('Texto4', 'São José dos Campos');  },
     pessoa: (set, c) => { set('Texto1', nomeBonito(c.nome)); set('Texto2', c.rg); set('Texto3', fCPF(c.cpf)); },
     fonte: { Nome: 9, CPF: 9, 'Função': 9 } },
   { id: 'integracao-colab', titulo: 'Integração de colaboradores CLT – Termo de ciência', desc: 'Versão 2025/2026. Material da integração (11 páginas) com o termo de ciência na página 2, que o colaborador assina.', arquivo: 'modelos/integracao-colaboradores-clt.pdf',
